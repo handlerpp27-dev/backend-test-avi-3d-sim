@@ -19,6 +19,7 @@ import {
   HTV_ARCHITECTURE_PILLARS,
   HTV_PATENT_CLAIMS,
   HTV_ROI_MODEL,
+  HTV_TEST_TIME_PRESETS,
   getModuleMetadata,
 } from '../data/equipmentSpecs.js';
 import {
@@ -33,6 +34,7 @@ import {
   buildInspectorDetailHTML,
   buildSubsystemListHTML,
   buildHoverTooltipHTML,
+  updateHtvAteMonitorInPlace,
 } from './detailPopup.js';
 
 const SPEED_QUICK_PRESETS = [0.5, 1, 2, 5, 10, 20];
@@ -106,6 +108,7 @@ function normalizeSpecsBundle(raw) {
       htvPillars: HTV_ARCHITECTURE_PILLARS,
       htvPatents: HTV_PATENT_CLAIMS,
       htvRoiModel: HTV_ROI_MODEL,
+      htvTestTimePresets: HTV_TEST_TIME_PRESETS,
     };
   }
   const specs = raw.EQUIPMENT_SPECS || (raw.dm1600ch ? raw : DEFAULT_EQUIPMENT_SPECS);
@@ -124,6 +127,7 @@ function normalizeSpecsBundle(raw) {
     htvPillars: raw.HTV_ARCHITECTURE_PILLARS || HTV_ARCHITECTURE_PILLARS,
     htvPatents: raw.HTV_PATENT_CLAIMS || HTV_PATENT_CLAIMS,
     htvRoiModel: raw.HTV_ROI_MODEL || HTV_ROI_MODEL,
+    htvTestTimePresets: raw.HTV_TEST_TIME_PRESETS || HTV_TEST_TIME_PRESETS,
   };
 }
 
@@ -147,6 +151,7 @@ export class UIManager {
     this.htvPillars = bundle.htvPillars;
     this.htvPatents = bundle.htvPatents;
     this.htvRoiModel = bundle.htvRoiModel;
+    this.htvTestTimePresets = bundle.htvTestTimePresets;
 
     this._state = simState || null;
     this._selectedModule = null;
@@ -540,17 +545,39 @@ export class UIManager {
                 </div>
 
                 <div class="ctrl-group">
+                  <span class="ctrl-label htv-tt-lbl">Test</span>
+                  <div class="pill-group" role="group" aria-label="512P ATE 테스트 시간">
+                    ${(this.htvTestTimePresets || [
+                      { sec: 15, shortKo: '15s', descKo: '고속 DRAM (15s)' },
+                      { sec: 54, shortKo: '54s', descKo: '표준 512P (54s)' },
+                      { sec: 90, shortKo: '90s', descKo: '장시간 NAND (90s)' },
+                    ])
+                      .map(
+                        (p) => `
+                      <button
+                        type="button"
+                        class="pill-btn"
+                        data-htv-testtime="${p.sec}"
+                        title="${escapeHtml(p.descKo || p.labelKo || `${p.sec}s`)}"
+                      >${escapeHtml(p.shortKo || `${p.sec}s`)}</button>
+                    `
+                      )
+                      .join('')}
+                  </div>
+                </div>
+
+                <div class="ctrl-group">
                   <button type="button" class="toggle-chip active" id="btn-htv-duallane" data-action="toggle-htv-duallane" title="Dual-Lane 32,000 UPH (1:1 정합) vs Single-Lane 20,000 UPH 전환">
-                    <span class="chip-led"></span>Dual-Lane 32k
+                    <span class="chip-led"></span>Dual-32k
                   </button>
                   <button type="button" class="toggle-chip active" id="btn-htv-closedloop" data-action="toggle-htv-closedloop" title="AVI-소켓 Closed-Loop 4.2초 자동 마스킹 전환">
                     <span class="chip-led"></span>Closed-Loop
                   </button>
                   <button type="button" class="toggle-chip" id="btn-htv-bypass" data-action="toggle-htv-bypass" title="AVI PM 시 12-Tray 스마트 버퍼 & 전면 바이패스 언로더 가동">
-                    <span class="chip-led"></span>AVI 바이패스
+                    <span class="chip-led"></span>바이패스
                   </button>
                   <button type="button" class="toggle-chip active" id="btn-htv-curtain" data-action="toggle-htv-curtain" title="-70°C 노점 초건조 N₂ 제습 에어커튼 ON/OFF">
-                    <span class="chip-led"></span>제습 커튼
+                    <span class="chip-led"></span>제습
                   </button>
                 </div>
 
@@ -559,26 +586,30 @@ export class UIManager {
                     ⚡ 소켓 불량 주입
                   </button>
                   <button type="button" class="htv-reset-btn" id="btn-htv-reset" data-action="reset-htv-sockets" title="차단된 소켓 자동 세정 및 마스킹 초기화">
-                    🔄 소켓 세정
+                    🔄 세정
                   </button>
                 </div>
               </div>
 
               <div class="kpi-strip">
-                <div class="kpi-badge">
-                  <span class="kpi-label">실효 UPH</span>
-                  <strong class="kpi-val val-cyan" id="kpi-htv-uph">32,000</strong>
+                <div class="kpi-badge kpi-htv-phase-badge">
+                  <span class="kpi-label">ATE 단계</span>
+                  <strong class="kpi-val val-cyan" id="kpi-htv-phase">512P TEST</strong>
                 </div>
                 <div class="kpi-badge">
-                  <span class="kpi-label">시스템 OEE</span>
-                  <strong class="kpi-val val-good" id="kpi-htv-oee">93.8%</strong>
+                  <span class="kpi-label">실효 UPH · OEE</span>
+                  <strong class="kpi-val">
+                    <span class="val-cyan" id="kpi-htv-uph">32,000</span>
+                    <span class="val-sep">·</span>
+                    <span class="val-good" id="kpi-htv-oee">93.8%</span>
+                  </strong>
                 </div>
                 <div class="kpi-badge" id="kpi-htv-dew-box">
                   <span class="kpi-label">결로 마진</span>
                   <strong class="kpi-val val-good" id="kpi-htv-dew">+38.0°C SAFE</strong>
                 </div>
                 <div class="kpi-badge kpi-htv-defense">
-                  <span class="kpi-label">차단 소켓 / 방어 칩</span>
+                  <span class="kpi-label">차단 / 방어</span>
                   <strong class="kpi-val">
                     <span class="val-warn" id="kpi-htv-masked">0개</span>
                     <span class="val-sep">/</span>
@@ -691,6 +722,7 @@ export class UIManager {
       btnHtvClosedLoop: q('#btn-htv-closedloop'),
       btnHtvBypass: q('#btn-htv-bypass'),
       btnHtvCurtain: q('#btn-htv-curtain'),
+      kpiHtvPhase: q('#kpi-htv-phase'),
       kpiHtvUph: q('#kpi-htv-uph'),
       kpiHtvOee: q('#kpi-htv-oee'),
       kpiHtvDewBox: q('#kpi-htv-dew-box'),
@@ -895,6 +927,13 @@ export class UIManager {
       const htvTempBtn = target.closest('[data-htv-temp]');
       if (htvTempBtn) {
         this.callbacks.setHtvTemp?.(Number(htvTempBtn.dataset.htvTemp));
+        return;
+      }
+
+      // HYBRID-HTV 512P ATE Test Time presets
+      const htvTestBtn = target.closest('[data-htv-testtime]');
+      if (htvTestBtn) {
+        this.callbacks.setHtvTestTime?.(Number(htvTestBtn.dataset.htvTesttime));
         return;
       }
 
@@ -1211,7 +1250,10 @@ export class UIManager {
     // 4. Right-side subsystem inspector (only re-renders on structural change)
     this._syncInspector(simState);
 
-    // 5. Live in-place sync for open interactive studio modals
+    // 5. Live in-place sync for open interactive studio modals & ATE oscilloscope
+    if (isHybridHtv && simState.hybridhtv) {
+      updateHtvAteMonitorInPlace(this._els.inspDetail, simState.hybridhtv);
+    }
     if (this._activeModal === 'integration' && this._studioTab === 'simulator' && simState.allinone) {
       updateIntegrationStudioInPlace(this._els.modalDialog, simState.allinone);
     }
@@ -1418,10 +1460,27 @@ export class UIManager {
   _syncHybridHtv(simState) {
     const htv = simState.hybridhtv || {};
     const tempC = Math.round(Number(htv.handlerTempC ?? -40));
+    const testSec = Math.round(Number(htv.testTimeSec ?? 54));
 
     this.container.querySelectorAll('[data-htv-temp]').forEach((btn) => {
       btn.classList.toggle('active', Number(btn.dataset.htvTemp) === tempC);
     });
+
+    this.container.querySelectorAll('[data-htv-testtime]').forEach((btn) => {
+      btn.classList.toggle('active', Number(btn.dataset.htvTesttime) === testSec);
+    });
+
+    if (this._els.kpiHtvPhase) {
+      const phMap = {
+        INDEX: { txt: 'INDEX', cls: 'val-cyan' },
+        CONTACT: { txt: '512P 가압', cls: 'val-warn' },
+        DC_AC_TEST: { txt: '512P TEST', cls: 'val-good' },
+        BIN_SORT: { txt: 'BIN SORT', cls: 'val-violet' },
+      };
+      const meta = phMap[String(htv.testPhase || 'DC_AC_TEST').toUpperCase()] || phMap.DC_AC_TEST;
+      this._els.kpiHtvPhase.textContent = meta.txt;
+      this._els.kpiHtvPhase.className = `kpi-val ${meta.cls}`;
+    }
 
     if (this._els.btnHtvDualLane) {
       const on = htv.dualLaneAvi !== false;

@@ -86,16 +86,17 @@ export function buildHtvEfailEjector(materials) {
     group.add(lip);
   }
 
-  // 3. Dedicated Front E-Fail Reject Bin (X = -0.18, Y: 0.00 .. 0.72, Z = +0.56, flush at Y = 0.000!)
-  const binW = 0.44;
+  // 3. Dedicated Front BIN 3-8 E-FAIL Reject Bin (X = -0.18, Z = +0.52)
+  //    + Adjacent BIN 2 RETEST Pocket/Magazine (X = +0.02, Z = +0.52), BOTH flush at Y = 0.000!
+  const binW = 0.22;
   const binH = 0.62;
-  const binD = 0.36;
-  const binZ = 0.56;
+  const binD = 0.34;
+  const binZ = 0.52;
 
-  // 4 rubber leveling pads flush at Y = 0.000
-  for (const sx of [-0.17, 0.17]) {
-    for (const sz of [-0.13, 0.13]) {
-      const pad = makeCylinder(0.022, 0.026, 0.016, 12, materials.rubberDark);
+  // 4 rubber leveling pads flush at Y = 0.000 under E-Fail Bin
+  for (const sx of [-0.08, 0.08]) {
+    for (const sz of [-0.12, 0.12]) {
+      const pad = makeCylinder(0.018, 0.022, 0.016, 12, materials.rubberDark);
       pad.position.set(cx + sx, 0.008, binZ + sz);
       group.add(pad);
     }
@@ -105,29 +106,29 @@ export function buildHtvEfailEjector(materials) {
   binBase.position.set(cx, 0.044, binZ);
   group.add(binBase);
 
-  const binBack = makeBox(binW, binH, 0.024, materials.frameMid);
-  binBack.position.set(cx, 0.38, binZ - binD * 0.5 + 0.012);
+  const binBack = makeBox(binW, binH, 0.020, materials.frameMid);
+  binBack.position.set(cx, 0.38, binZ - binD * 0.5 + 0.010);
   group.add(binBack);
 
   for (const sx of [-1, 1]) {
-    const side = makeBox(0.024, binH, binD, materials.frameMid);
-    side.position.set(cx + sx * (binW * 0.5 - 0.012), 0.38, binZ);
+    const side = makeBox(0.020, binH, binD, materials.frameMid);
+    side.position.set(cx + sx * (binW * 0.5 - 0.010), 0.38, binZ);
     group.add(side);
   }
 
-  // Smoked translucent front bin window revealing accumulated E-Fail red chips!
-  const binWindow = makeBox(binW - 0.06, binH - 0.16, 0.012, materials.glassTinted);
+  // Smoked translucent front bin window revealing accumulated BIN 3-8 E-Fail red chips!
+  const binWindow = makeBox(binW - 0.045, binH - 0.16, 0.012, materials.glassTinted);
   binWindow.position.set(cx, 0.34, binZ + binD * 0.5 - 0.008);
   binWindow.castShadow = false;
   group.add(binWindow);
 
-  // Header badge on E-Fail Reject Bin
+  // Header badge on BIN 3-8 E-Fail Reject Bin
   const binLabelTex = createLabelTexture({
-    brand: 'E-FAIL REJECT BIN',
-    subtitle: 'PRE-FILTERED BEFORE AVI',
+    brand: 'BIN 3-8 E-FAIL',
+    subtitle: 'REJECT BIN',
     accent: '#ef4444',
     bg: '#1c0f16',
-    width: 512,
+    width: 384,
     height: 120,
   });
   ownedTextures.push(binLabelTex);
@@ -136,22 +137,22 @@ export function buildHtvEfailEjector(materials) {
     roughness: 0.3,
   });
   ownedMaterials.push(binLabelMat);
-  const binBadge = new THREE.Mesh(new THREE.PlaneGeometry(0.40, 0.095), binLabelMat);
+  const binBadge = new THREE.Mesh(new THREE.PlaneGeometry(0.20, 0.075), binLabelMat);
   binBadge.position.set(cx, 0.65, binZ + binD * 0.5 + 0.004);
   group.add(binBadge);
 
   // Pile of rejected E-Fail chips resting inside the bin (InstancedMesh initialized inside Y ∈ [0.10, 0.24]!)
-  const pileCount = 24;
-  const pileGeo = new THREE.BoxGeometry(0.042, 0.012, 0.042);
+  const pileCount = 18;
+  const pileGeo = new THREE.BoxGeometry(0.036, 0.012, 0.036);
   const pileInst = new THREE.InstancedMesh(pileGeo, heldFailChipMat, pileCount);
   for (let i = 0; i < pileCount; i++) {
-    const col = i % 6;
-    const row = Math.floor(i / 6) % 2;
-    const layer = Math.floor(i / 12);
+    const col = i % 3;
+    const row = Math.floor(i / 3) % 3;
+    const layer = Math.floor(i / 9);
     _dummy.position.set(
-      cx - 0.14 + col * 0.056,
+      cx - 0.055 + col * 0.055,
       0.095 + layer * 0.022 + (i % 3) * 0.005,
-      binZ - 0.06 + row * 0.11
+      binZ - 0.07 + row * 0.07
     );
     _dummy.rotation.set(0, (i * 0.7) % Math.PI, 0);
     _dummy.scale.set(1, 1, 1);
@@ -161,6 +162,81 @@ export function buildHtvEfailEjector(materials) {
   pileInst.instanceMatrix.needsUpdate = true;
   pileInst.computeBoundingBox();
   group.add(pileInst);
+
+  // 3B. Adjacent BIN 2 RETEST Pocket / Magazine at X = +0.02, Y = 0.00..0.72, Z = +0.52 (Flush at Y = 0.000!)
+  const rtX = 0.02;
+  const rtW = 0.14;
+  for (const sx of [-0.048, 0.048]) {
+    for (const sz of [-0.12, 0.12]) {
+      const pad = makeCylinder(0.016, 0.020, 0.016, 12, materials.rubberDark);
+      pad.position.set(rtX + sx, 0.008, binZ + sz);
+      group.add(pad);
+    }
+  }
+  const rtBase = makeRoundedBox(rtW, 0.056, binD, 0.006, 2, materials.frameDark, 'Bin2RetestBase');
+  rtBase.position.set(rtX, 0.044, binZ);
+  group.add(rtBase);
+
+  const rtBack = makeBox(rtW, binH, 0.018, materials.accentNavy);
+  rtBack.position.set(rtX, 0.38, binZ - binD * 0.5 + 0.009);
+  group.add(rtBack);
+
+  for (const sx of [-1, 1]) {
+    const side = makeBox(0.016, binH, binD, materials.accentNavy);
+    side.position.set(rtX + sx * (rtW * 0.5 - 0.008), 0.38, binZ);
+    group.add(side);
+  }
+
+  const rtWindow = makeBox(rtW - 0.036, binH - 0.16, 0.012, materials.glassTinted);
+  rtWindow.position.set(rtX, 0.34, binZ + binD * 0.5 - 0.008);
+  rtWindow.castShadow = false;
+  group.add(rtWindow);
+
+  // Amber Retest Pocket Header Badge & Status LED
+  const rtLabelTex = createLabelTexture({
+    brand: 'BIN 2',
+    subtitle: 'RETEST',
+    accent: '#f59e0b',
+    bg: '#1c170b',
+    width: 256,
+    height: 120,
+  });
+  ownedTextures.push(rtLabelTex);
+  const rtLabelMat = new THREE.MeshStandardMaterial({
+    map: rtLabelTex,
+    roughness: 0.3,
+  });
+  ownedMaterials.push(rtLabelMat);
+  const rtBadge = new THREE.Mesh(new THREE.PlaneGeometry(0.13, 0.075), rtLabelMat);
+  rtBadge.position.set(rtX, 0.65, binZ + binD * 0.5 + 0.004);
+  group.add(rtBadge);
+
+  const rtChipMat = createLedMaterial(0xf59e0b, 1.35);
+  ownedMaterials.push(rtChipMat);
+  const rtPileGeo = new THREE.BoxGeometry(0.032, 0.012, 0.032);
+  const rtPileInst = new THREE.InstancedMesh(rtPileGeo, rtChipMat, 10);
+  for (let i = 0; i < 10; i++) {
+    const col = i % 2;
+    const row = Math.floor(i / 2) % 3;
+    const layer = Math.floor(i / 6);
+    _dummy.position.set(
+      rtX - 0.022 + col * 0.044,
+      0.095 + layer * 0.024,
+      binZ - 0.06 + row * 0.06
+    );
+    _dummy.rotation.set(0, i * 0.5, 0);
+    _dummy.scale.set(1, 1, 1);
+    _dummy.updateMatrix();
+    rtPileInst.setMatrixAt(i, _dummy.matrix);
+  }
+  rtPileInst.instanceMatrix.needsUpdate = true;
+  rtPileInst.computeBoundingBox();
+  group.add(rtPileInst);
+
+  // Amber Retest chute funnel guide at top of BIN 2 Pocket (Y = 0.72)
+  const rtCollar = makeBox(rtW - 0.02, 0.018, 0.16, rtChipMat);
+  rtCollar.position.set(rtX, 0.715, binZ);
+  group.add(rtCollar);
 
   // E-Good Pass Gate LED arch at Zone 2 -> Zone 3 exit (X = +0.16, Y = 1.12)
   const goodGateLedMat = createLedMaterial(0x22c55e, 1.45);

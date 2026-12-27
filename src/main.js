@@ -14,6 +14,7 @@ import {
   ALLINONE_BURNIN_PRESETS,
   ALLINONE_PRODUCT_VERDICTS,
   ALLINONE_RD_ROADMAP,
+  HTV_TEST_TIME_PRESETS,
   HTV_ARCHITECTURE_PILLARS,
   HTV_PATENT_CLAIMS,
   HTV_ROI_MODEL,
@@ -137,17 +138,25 @@ function createInitialSimState() {
     hybridhtv: {
       // Interactive controls
       handlerTempC: -40, // -40 | 25 | 85 | 125 (default -40°C cryo de-condensation showcase)
+      testTimeSec: 54, // 15 | 54 | 90 (512P ATE Final Test Time in seconds)
       dualLaneAvi: true, // true -> 32,000 UPH | false -> Single-Lane 20,000 UPH
       closedLoopEnabled: true,
       aviBypassMode: false, // true -> AVI PM pause, Handler diverts to 12-Tray Smart Buffer & Bypass Unloader
       airlockDryCurtain: true,
       efailRatePct: 3.5,
+      retestRatePct: 2.3,
+      electricalYieldPct: 94.2,
       roiLineCount: 5, // 1 .. 20 lines
 
       // Live dynamic state & computed metrics
       cyclePhase: 0.0,
-      effectiveUph: 32000,
-      handlerCapUph: 32000,
+      indexTimeSec: 3.8,
+      tactTimeSec: 57.8,
+      testPhase: 'DC_AC_TEST', // 'INDEX' | 'CONTACT' | 'DC_AC_TEST' | 'BIN_SORT'
+      testPhaseProgress: 0.35,
+      bottleneckStage: 'balanced', // 'balanced' | 'ate-test-time' | 'avi-optics'
+      effectiveUph: 31890,
+      handlerCapUph: 31890,
       aviCapUph: 32000,
       systemOeePct: 93.8,
       dewPointMarginC: 38.0,
@@ -156,10 +165,19 @@ function createInitialSimState() {
       bufferTrayCount: 2,
       maskedSites: [], // Array<{ siteId, tileIndex, defectType, maskedAtSec, responseSec }>
       activeFeedbackPulse: null, // { active, progress, siteId, tileIndex, defectType } | null
-      lastAlertText: '[CLOSED-LOOP 대기] 512P 전체 소켓 정상 · -40°C 제습 에어락 정상 가동 중',
+      lastAlertText: '[CLOSED-LOOP 대기] 512P ATE 정상 가동 (54s 표준) · -40°C 제습 에어락 정상',
       savedChipsTotal: 0,
-      eFailFilteredCount: 182,
-      goodSortedCount: 5040,
+      eFailFilteredCount: 176,
+      goodSortedCount: 4748,
+      binCounts: {
+        bin1Pass: 4748,
+        bin2Retest: 116,
+        bin3OpenShort: 54,
+        bin4FuncFail: 78,
+        bin5IddqSpeed: 44,
+        totalTested: 5040,
+      },
+      waveformSamples: Array.from({ length: 24 }, (_, i) => (i % 2 === 0 ? 0.82 : 0.22)),
       roiMetrics: {
         capexStandaloneKrwB: 160.0,
         capexHtvKrwB: 132.5,
@@ -208,24 +226,46 @@ export function computeHybridHtvMetrics(htv) {
   // Optical Drift (μm, spec <= 2.0 μm)
   const opticalDriftUm = dryCurtain ? 0.65 : temp < 10 || temp > 60 ? 4.8 : 1.25;
 
-  // Effective UPH & OEE
-  const handlerCapUph = Math.round(32000 * activeSiteRatio);
+  // Physics-based Final Test (Test Time + Index Time) -> 512P Handler Cap UPH
+  const testTimeSec = Math.min(120, Math.max(10, Number(htv.testTimeSec) || 54));
+  const indexTimeSec = 3.8;
+  const tactTimeSec = Math.round((testTimeSec + indexTimeSec) * 10) / 10;
+  const rawHandlerUph = Math.min(48000, Math.round((3600 * 512) / tactTimeSec));
+  const handlerCapUph = Math.round(rawHandlerUph * activeSiteRatio);
   const aviCapUph = bypass ? 0 : dualLane ? 32000 : 20000;
 
+  const efailRatePct = Number(htv.efailRatePct ?? 3.5);
+  const retestRatePct = Number(htv.retestRatePct ?? 2.3);
+  const electricalYieldPct = Math.round(Math.max(0, 100 - efailRatePct - retestRatePct) * 10) / 10;
+
   let effectiveUph;
+  let bottleneckStage = 'balanced';
   if (bypass) {
     // Handler preserves 100% throughput via 12-Tray Smart Buffer & Bypass Unloader!
     effectiveUph = handlerCapUph;
+    bottleneckStage = 'ate-test-time';
   } else {
     const condensationPenalty = condensationRisk === 'RISK' ? 0.68 : 1.0;
     effectiveUph = Math.round(Math.min(handlerCapUph, aviCapUph) * condensationPenalty);
+    if (handlerCapUph > aviCapUph * 1.05) {
+      bottleneckStage = 'avi-optics';
+    } else if (aviCapUph > handlerCapUph * 1.05) {
+      bottleneckStage = 'ate-test-time';
+    } else {
+      bottleneckStage = 'balanced';
+    }
   }
 
   let baseOee = 93.8; // Smart buffer + Bypass recovers series OEE 90.2% -> 93.8%
   if (bypass) {
     baseOee = 90.2; // Handler protected during AVI PM
   } else {
-    if (!dualLane) baseOee *= 20000 / 32000; // Single-lane 20k AVI causes 37.5% Handler wait
+    if (!dualLane && handlerCapUph > aviCapUph) {
+      baseOee *= aviCapUph / Math.min(32000, handlerCapUph);
+    } else if (bottleneckStage === 'ate-test-time') {
+      // AVI is partially idle when long 90s ATE test time dominates
+      baseOee *= 0.88 + 0.12 * (handlerCapUph / aviCapUph);
+    }
     if (condensationRisk === 'RISK') baseOee *= 0.72;
     if (!closedLoop) baseOee -= 4.2;
   }
@@ -262,6 +302,12 @@ export function computeHybridHtvMetrics(htv) {
   const krwBToUsdM = (krwB) => Math.round(((krwB * 100) / m.fxKrwPerUsd) * 100) / 100;
 
   htv.roiLineCount = lines;
+  htv.testTimeSec = testTimeSec;
+  htv.indexTimeSec = indexTimeSec;
+  htv.tactTimeSec = tactTimeSec;
+  htv.bottleneckStage = bottleneckStage;
+  htv.retestRatePct = retestRatePct;
+  htv.electricalYieldPct = electricalYieldPct;
   htv.handlerCapUph = handlerCapUph;
   htv.aviCapUph = aviCapUph;
   htv.effectiveUph = effectiveUph;
@@ -633,11 +679,57 @@ function createSimulationEngine(simState) {
       aio.cyclePhase = (aio.cyclePhase + effDt * 0.24 * flowSpeedScale) % 1.0;
 
       // -----------------------------------------------------------------------
-      // 5. HYBRID-HTV Continuous Flow, Buffer & Closed-Loop Telemetry Pulse
+      // 5. HYBRID-HTV Continuous Flow, 512P ATE Test Phases, Multi-BIN & Closed-Loop Pulse
       // -----------------------------------------------------------------------
       const htv = simState.hybridhtv;
-      const htvSpeed = Math.max(0.25, Math.min(1.5, htv.effectiveUph / 24000));
-      htv.cyclePhase = (htv.cyclePhase + effDt * 0.32 * htvSpeed) % 1.0;
+      const htvSpeed = Math.max(0.25, Math.min(1.65, htv.effectiveUph / 24000));
+      htv.cyclePhase = (htv.cyclePhase + effDt * 0.28 * htvSpeed) % 1.0;
+
+      // Map cyclePhase (0..1) into 4 distinct Final Test phases proportional to Test Time vs Index Time
+      const testShare = Math.min(0.76, Math.max(0.42, htv.testTimeSec / Math.max(1, htv.tactTimeSec)));
+      const indexEnd = (1 - testShare) * 0.36;
+      const contactEnd = (1 - testShare) * 0.62;
+      const testEnd = contactEnd + testShare;
+      const p = htv.cyclePhase;
+      if (p < indexEnd) {
+        htv.testPhase = 'INDEX';
+        htv.testPhaseProgress = p / Math.max(0.01, indexEnd);
+      } else if (p < contactEnd) {
+        htv.testPhase = 'CONTACT';
+        htv.testPhaseProgress = (p - indexEnd) / Math.max(0.01, contactEnd - indexEnd);
+      } else if (p < testEnd) {
+        htv.testPhase = 'DC_AC_TEST';
+        htv.testPhaseProgress = (p - contactEnd) / Math.max(0.01, testEnd - contactEnd);
+      } else {
+        htv.testPhase = 'BIN_SORT';
+        htv.testPhaseProgress = (p - testEnd) / Math.max(0.01, 1 - testEnd);
+      }
+
+      // Generate live 24-point ATE oscilloscope waveform samples
+      const tWave = simState.simTimeSec * 9.5;
+      if (!Array.isArray(htv.waveformSamples) || htv.waveformSamples.length !== 24) {
+        htv.waveformSamples = new Array(24).fill(0.5);
+      }
+      for (let i = 0; i < 24; i++) {
+        if (htv.testPhase === 'DC_AC_TEST') {
+          // High-speed DDR5/NAND square-burst + clock harmonic envelope
+          const carrier = Math.sin(tWave + i * 0.85);
+          const burst = Math.sin(tWave * 0.45 + i * 2.15) > -0.15 ? 1 : -1;
+          const val = 0.5 + 0.34 * burst * (0.72 + 0.28 * Math.abs(carrier)) + 0.06 * Math.sin(tWave * 2.7 + i * 1.4);
+          htv.waveformSamples[i] = Math.round(Math.min(0.96, Math.max(0.04, val)) * 100) / 100;
+        } else if (htv.testPhase === 'CONTACT') {
+          // DC contact-continuity step & clamp ramp
+          const ramp = 0.22 + 0.58 * htv.testPhaseProgress + 0.05 * Math.sin(tWave + i * 0.6);
+          htv.waveformSamples[i] = Math.round(Math.min(0.92, Math.max(0.08, ramp)) * 100) / 100;
+        } else if (htv.testPhase === 'BIN_SORT') {
+          // Discrete BIN strobe pulses
+          const strobe = (i + Math.floor(tWave * 0.7)) % 4 === 0 ? 0.84 : 0.18;
+          htv.waveformSamples[i] = strobe;
+        } else {
+          // INDEX idle baseline with tiny thermal floor noise
+          htv.waveformSamples[i] = Math.round((0.14 + 0.03 * Math.sin(tWave * 0.6 + i)) * 100) / 100;
+        }
+      }
 
       // Smart Buffer tray occupancy rises smoothly in AVI Bypass mode and drains in normal mode
       if (htv.aviBypassMode) {
@@ -646,15 +738,45 @@ function createSimulationEngine(simState) {
         htv.bufferTrayCount = Math.max(2, Math.round(htv.bufferTrayCount - effDt * 1.2));
       }
 
-      // Live E-Fail Pre-Filter & Good Outfeed counters
+      // Live Multi-BIN Electrical Test & E-Fail Pre-Filter counters
       htvChipAccum += effDt * (htv.effectiveUph / 3600);
       if (htvChipAccum >= 1) {
         const processed = Math.floor(htvChipAccum);
         htvChipAccum -= processed;
-        const eFailProb = (htv.efailRatePct || 3.5) / 100;
-        const eFails = Math.random() < eFailProb * processed ? Math.max(1, Math.round(processed * eFailProb)) : 0;
-        htv.eFailFilteredCount += eFails;
-        htv.goodSortedCount += Math.max(0, processed - eFails);
+
+        const eFailRate = (htv.efailRatePct || 3.5) / 100;
+        const retestRate = (htv.retestRatePct || 2.3) / 100;
+        let b1 = 0;
+        let b2 = 0;
+        let b3 = 0;
+        let b4 = 0;
+        let b5 = 0;
+
+        for (let k = 0; k < processed; k++) {
+          const r = Math.random();
+          if (r < eFailRate) {
+            // Split E-Fail across BIN3 Open/Short (31%), BIN4 Functional (44%), BIN5 Iddq/Speed (25%)
+            const sub = r / eFailRate;
+            if (sub < 0.31) b3++;
+            else if (sub < 0.75) b4++;
+            else b5++;
+          } else if (r < eFailRate + retestRate) {
+            b2++;
+          } else {
+            b1++;
+          }
+        }
+
+        const totalEFail = b3 + b4 + b5;
+        htv.binCounts.bin1Pass += b1;
+        htv.binCounts.bin2Retest += b2;
+        htv.binCounts.bin3OpenShort += b3;
+        htv.binCounts.bin4FuncFail += b4;
+        htv.binCounts.bin5IddqSpeed += b5;
+        htv.binCounts.totalTested += processed;
+
+        htv.eFailFilteredCount += totalEFail;
+        htv.goodSortedCount += b1;
       }
 
       // Advance active overhead Closed-Loop feedback pulse arc (0 -> 1 over ~1.4s)
@@ -710,6 +832,7 @@ function bootstrap() {
     ALLINONE_BURNIN_PRESETS,
     ALLINONE_PRODUCT_VERDICTS,
     ALLINONE_RD_ROADMAP,
+    HTV_TEST_TIME_PRESETS,
     HTV_ARCHITECTURE_PILLARS,
     HTV_PATENT_CLAIMS,
     HTV_ROI_MODEL,
@@ -898,12 +1021,27 @@ function bootstrap() {
       engine.recalcAllInOne();
       uiManager?.sync?.(simState);
     },
-    // Phase 3: HYBRID-HTV Flagship Callbacks
+    // Phase 3 & 4: HYBRID-HTV Flagship Callbacks
     setHtvTemp(tempC) {
       const num = Number(tempC);
       if (!Number.isFinite(num)) return;
       simState.hybridhtv.handlerTempC = Math.min(125, Math.max(-40, Math.round(num)));
       engine.recalcHybridHtv();
+      uiManager?.sync?.(simState);
+    },
+    setHtvTestTime(sec) {
+      const num = Number(sec);
+      if (!Number.isFinite(num)) return;
+      simState.hybridhtv.testTimeSec = Math.min(120, Math.max(10, Math.round(num)));
+      engine.recalcHybridHtv();
+      const htv = simState.hybridhtv;
+      const bnLabel =
+        htv.bottleneckStage === 'avi-optics'
+          ? '6면 AVI 광학 병목 (핸들러 여유)'
+          : htv.bottleneckStage === 'ate-test-time'
+            ? '512P ATE 테스트 타임 병목'
+            : '핸들러 ↔ 듀얼 AVI 1:1 최적 정합';
+      htv.lastAlertText = `[512P ATE 설정] Test Time ${htv.testTimeSec}s (Tact ${htv.tactTimeSec}s) → 실효 ${htv.effectiveUph.toLocaleString()} UPH · ${bnLabel}`;
       uiManager?.sync?.(simState);
     },
     toggleHtvDualLane(forcedVal) {

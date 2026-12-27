@@ -6,6 +6,27 @@
 
 export const EQUIPMENT_IDS = Object.freeze(['dm1600ch', 'dm1900n', 'sq340hx', 'handler', 'allinone', 'hybridhtv']);
 
+export const HTV_TEST_TIME_PRESETS = Object.freeze([
+  {
+    id: 'ft-15s',
+    sec: 15,
+    labelKo: '15s 고속',
+    descKo: '단시간 스크리닝 (핸들러 48k UPH 상한 → 6면 AVI 32k가 병목)',
+  },
+  {
+    id: 'ft-54s',
+    sec: 54,
+    labelKo: '54s 표준',
+    descKo: '표준 512P DRAM/NAND FT (택타임 57.8s · ~31.9k UPH → 1:1 최적 정합)',
+  },
+  {
+    id: 'ft-90s',
+    sec: 90,
+    labelKo: '90s 장시간',
+    descKo: '고신뢰성·다패턴 장시간 ATE 테스트 (~19.7k UPH → ATE 테스트 타임이 병목)',
+  },
+]);
+
 export const HTV_ARCHITECTURE_PILLARS = Object.freeze([
   {
     id: 'pillar-prefilter',
@@ -956,12 +977,26 @@ export const EQUIPMENT_SPECS = Object.freeze({
     },
     cameraPresets: [
       { id: 'overview', labelKo: '전체', position: [1.65, 3.05, 6.75], target: [0.55, 1.05, 0.0] },
+      { id: 'ate-dock', labelKo: '512P ATE 도킹', position: [-3.35, 2.15, -2.55], target: [-1.35, 0.95, -0.45] },
       { id: 'airlock', labelKo: '제습 에어락·버퍼', position: [0.52, 1.8, 2.75], target: [0.42, 1.02, 0.0] },
       { id: 'handler-sites', labelKo: '512P 소켓 매트릭스', position: [-1.45, 2.05, 3.35], target: [-1.35, 1.05, 0.0] },
       { id: 'dual-avi', labelKo: '듀얼 레인 6면 AVI', position: [1.95, 1.95, 2.95], target: [1.42, 1.02, 0.0] },
       { id: 'closed-loop', labelKo: 'Closed-Loop 피드백', position: [0.25, 2.45, 4.85], target: [0.05, 1.25, 0.0] },
     ],
     modules: [
+      {
+        id: 'htv-ate-tester',
+        equipmentId: 'hybridhtv',
+        name: 'Zone 1 후면 · 512P 메모리 ATE 메인프레임 & Hi-Fix 직결 도킹',
+        englishName: '512P Memory ATE Mainframe (Advantest T5503HS2) & Direct Hi-Fix Dock',
+        category: 'Zone 1 · 512P ATE 테스터',
+        description:
+          '후면에 직결된 Advantest T5503HS2급 512P 초고병렬 메모리 ATE 메인프레임, 고속 PE 카드 베이, 칠드워터 냉각 매니폴드, 관절 매니퓰레이터 암 및 트윈 동축 엄빌리컬 케이블을 통해 하부 Hi-Fix 마더보드에 고속 DC/AC·패턴 테스트 신호를 직접 인가합니다.',
+        specs: { '테스터 기종': 'Advantest T5503HS2급 512P Memory ATE', '신호 경로': '트윈 고속 동축 엄빌리컬 → 하부 직결 Gold Hi-Fix', '멀티 BIN 분류': 'BIN1(양품 94.2%) · BIN2(재검 2.3%) · BIN3-8(Open/Short·Func·Iddq 3.5%)' },
+        sensors: ['고속 오실로스코프 신호 모니터', '칠드워터 냉각 유량계', 'Hi-Fix 도킹 인터록'],
+        cameraOffset: [-3.35, 2.15, -2.55],
+        cameraTarget: [-1.35, 0.95, -0.45],
+      },
       {
         id: 'htv-enclosure',
         equipmentId: 'hybridhtv',

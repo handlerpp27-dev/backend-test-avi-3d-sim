@@ -113,6 +113,187 @@ function buildHybridHtvBannerCardHTML(htvState = {}) {
   `;
 }
 
+function formatInt(n) {
+  return Math.max(0, Math.round(Number(n) || 0)).toLocaleString('ko-KR');
+}
+
+function buildScopePoints(samples) {
+  const arr = Array.isArray(samples) && samples.length > 1 ? samples : [0.5, 0.5];
+  const n = arr.length;
+  const w = 236;
+  const h = 38;
+  const padY = 4;
+  return arr
+    .map((v, i) => {
+      const x = 2 + (i / (n - 1)) * w;
+      const clamped = Math.max(0, Math.min(1, Number(v) || 0.5));
+      const y = padY + (1 - clamped) * (h - padY * 2);
+      return `${x.toFixed(1)},${y.toFixed(1)}`;
+    })
+    .join(' ');
+}
+
+function getPhaseBadgeMeta(phase) {
+  switch (String(phase || '').toUpperCase()) {
+    case 'INDEX':
+      return { label: 'INDEX 이송', cls: 'ph-index' };
+    case 'CONTACT':
+      return { label: '512P 가압', cls: 'ph-contact' };
+    case 'DC_AC_TEST':
+      return { label: '512P TEST', cls: 'ph-test' };
+    case 'BIN_SORT':
+      return { label: 'BIN SORT', cls: 'ph-sort' };
+    default:
+      return { label: '512P TEST', cls: 'ph-test' };
+  }
+}
+
+function getBottleneckMeta(stage) {
+  if (stage === 'ate-test-time') return { label: '병목: ATE 시간', cls: 'bn-ate' };
+  if (stage === 'avi-optics') return { label: '병목: 6면 AVI', cls: 'bn-avi' };
+  return { label: '1:1 균형 정합', cls: 'bn-ok' };
+}
+
+/**
+ * Renders the Live 512P ATE Final Test & Multi-BIN Monitor Card inside the HYBRID-HTV inspector.
+ * All dynamic metrics use stable IDs so updateHtvAteMonitorInPlace() updates them smoothly at 10Hz.
+ */
+function buildHtvAteMonitorCardHTML(htvState = {}) {
+  const testSec = Number(htvState.testTimeSec ?? 54);
+  const idxSec = Number(htvState.indexTimeSec ?? 3.8);
+  const tactSec = Number(htvState.tactTimeSec ?? testSec + idxSec);
+  const ph = getPhaseBadgeMeta(htvState.testPhase);
+  const bn = getBottleneckMeta(htvState.bottleneckStage);
+  const yPct = Number(htvState.electricalYieldPct ?? 94.2);
+  const rPct = Number(htvState.retestRatePct ?? 2.3);
+  const fPct = Math.max(0.1, Number(htvState.efailRatePct ?? 3.5));
+  const bins = htvState.binCounts || {};
+  const failTotal =
+    (Number(bins.bin3OpenShort) || 0) +
+    (Number(bins.bin4FuncFail) || 0) +
+    (Number(bins.bin5IddqSpeed) || 0);
+  const pts = buildScopePoints(htvState.waveformSamples);
+
+  return `
+    <div class="htv-ate-card">
+      <div class="ate-card-head">
+        <span class="ate-kicker">512P ATE TEST · MULTI-BIN</span>
+        <span class="ate-phase-pill ${ph.cls}" id="ate-phase-pill">${escapeHtml(ph.label)}</span>
+      </div>
+
+      <div class="ate-timing-row">
+        <span class="ate-tact-txt" id="ate-tact-val">Test ${testSec}s + Idx ${idxSec.toFixed(1)}s = <strong>${tactSec.toFixed(1)}s</strong></span>
+        <span class="ate-bn-pill ${bn.cls}" id="ate-bn-pill">${escapeHtml(bn.label)}</span>
+      </div>
+
+      <div class="ate-scope-wrap" title="512P ATE 고속 DC/AC 테스트 파형 (실시간)">
+        <svg class="ate-scope-svg" viewBox="0 0 240 42" preserveAspectRatio="none" aria-hidden="true">
+          <line x1="0" y1="11" x2="240" y2="11" class="scope-grid" />
+          <line x1="0" y1="21" x2="240" y2="21" class="scope-grid scope-mid" />
+          <line x1="0" y1="31" x2="240" y2="31" class="scope-grid" />
+          <line x1="60" y1="0" x2="60" y2="42" class="scope-grid" />
+          <line x1="120" y1="0" x2="120" y2="42" class="scope-grid" />
+          <line x1="180" y1="0" x2="180" y2="42" class="scope-grid" />
+          <polyline id="ate-scope-path" class="scope-line" points="${pts}" />
+        </svg>
+        <span class="scope-overlay-tag">512P I/O · <em id="ate-yield-pct">${yPct.toFixed(1)}%</em></span>
+      </div>
+
+      <div class="ate-bin-bar" aria-label="Multi-BIN 수율 분포">
+        <i class="bin-seg-1" id="ate-bin1-bar" style="width:${yPct.toFixed(1)}%" title="BIN1 양품"></i>
+        <i class="bin-seg-2" id="ate-bin2-bar" style="width:${rPct.toFixed(1)}%" title="BIN2 재검"></i>
+        <i class="bin-seg-3" id="ate-bin3-bar" style="width:${fPct.toFixed(1)}%" title="BIN3-8 불량"></i>
+      </div>
+
+      <div class="ate-bin-grid">
+        <div class="ate-bin-cell">
+          <span class="abc-lbl"><i class="b-dot b-g"></i>BIN1 양품</span>
+          <strong class="val-good" id="ate-bin1-cnt">${formatInt(bins.bin1Pass)}</strong>
+        </div>
+        <div class="ate-bin-cell">
+          <span class="abc-lbl"><i class="b-dot b-a"></i>BIN2 재검</span>
+          <strong class="val-warn" id="ate-bin2-cnt">${formatInt(bins.bin2Retest)}</strong>
+        </div>
+        <div class="ate-bin-cell">
+          <span class="abc-lbl"><i class="b-dot b-r"></i>BIN3-8 불량</span>
+          <strong class="val-bad" id="ate-bin3-cnt">${formatInt(failTotal)}</strong>
+        </div>
+      </div>
+
+      <div class="ate-fail-sub">
+        <span>O/S <strong id="ate-bin-os">${formatInt(bins.bin3OpenShort)}</strong></span>
+        <span>Func <strong id="ate-bin-func">${formatInt(bins.bin4FuncFail)}</strong></span>
+        <span>Iddq/Spd <strong id="ate-bin-iddq">${formatInt(bins.bin5IddqSpeed)}</strong></span>
+      </div>
+    </div>
+  `;
+}
+
+/**
+ * Updates the Live 512P ATE Monitor Card IN-PLACE at 10Hz (zero DOM teardown).
+ */
+export function updateHtvAteMonitorInPlace(rootEl, htv) {
+  if (!rootEl || !htv) return;
+  const scopePath = rootEl.querySelector('#ate-scope-path');
+  if (!scopePath) return;
+
+  scopePath.setAttribute('points', buildScopePoints(htv.waveformSamples));
+  scopePath.classList.toggle('is-active-test', htv.testPhase === 'DC_AC_TEST');
+
+  const ph = getPhaseBadgeMeta(htv.testPhase);
+  const phEl = rootEl.querySelector('#ate-phase-pill');
+  if (phEl) {
+    phEl.textContent = ph.label;
+    phEl.className = `ate-phase-pill ${ph.cls}`;
+  }
+
+  const testSec = Number(htv.testTimeSec ?? 54);
+  const idxSec = Number(htv.indexTimeSec ?? 3.8);
+  const tactSec = Number(htv.tactTimeSec ?? testSec + idxSec);
+  const tactEl = rootEl.querySelector('#ate-tact-val');
+  if (tactEl) {
+    tactEl.innerHTML = `Test ${testSec}s + Idx ${idxSec.toFixed(1)}s = <strong>${tactSec.toFixed(1)}s</strong>`;
+  }
+
+  const bn = getBottleneckMeta(htv.bottleneckStage);
+  const bnEl = rootEl.querySelector('#ate-bn-pill');
+  if (bnEl) {
+    bnEl.textContent = bn.label;
+    bnEl.className = `ate-bn-pill ${bn.cls}`;
+  }
+
+  const yPct = Number(htv.electricalYieldPct ?? 94.2);
+  const rPct = Number(htv.retestRatePct ?? 2.3);
+  const fPct = Math.max(0.1, Number(htv.efailRatePct ?? 3.5));
+
+  const yEl = rootEl.querySelector('#ate-yield-pct');
+  if (yEl) yEl.textContent = `${yPct.toFixed(1)}%`;
+
+  const b1Bar = rootEl.querySelector('#ate-bin1-bar');
+  const b2Bar = rootEl.querySelector('#ate-bin2-bar');
+  const b3Bar = rootEl.querySelector('#ate-bin3-bar');
+  if (b1Bar) b1Bar.style.width = `${yPct.toFixed(1)}%`;
+  if (b2Bar) b2Bar.style.width = `${rPct.toFixed(1)}%`;
+  if (b3Bar) b3Bar.style.width = `${fPct.toFixed(1)}%`;
+
+  const bins = htv.binCounts || {};
+  const failTotal =
+    (Number(bins.bin3OpenShort) || 0) +
+    (Number(bins.bin4FuncFail) || 0) +
+    (Number(bins.bin5IddqSpeed) || 0);
+
+  const setTxt = (sel, val) => {
+    const el = rootEl.querySelector(sel);
+    if (el) el.textContent = formatInt(val);
+  };
+  setTxt('#ate-bin1-cnt', bins.bin1Pass);
+  setTxt('#ate-bin2-cnt', bins.bin2Retest);
+  setTxt('#ate-bin3-cnt', failTotal);
+  setTxt('#ate-bin-os', bins.bin3OpenShort);
+  setTxt('#ate-bin-func', bins.bin4FuncFail);
+  setTxt('#ate-bin-iddq', bins.bin5IddqSpeed);
+}
+
 /**
  * Renders the currently selected 3D module detail view OR active equipment summary.
  */
@@ -135,6 +316,7 @@ export function buildInspectorDetailHTML({
 
   if (isHtv && hybridHtvState) {
     parts.push(buildHybridHtvBannerCardHTML(hybridHtvState));
+    parts.push(buildHtvAteMonitorCardHTML(hybridHtvState));
   }
 
   if (isLine) {
@@ -347,9 +529,9 @@ export function buildSubsystemListHTML({
 
     groups.push(
       {
-        label: 'Zone 1–2 · 512P 핸들러 & E-Fail 배제',
+        label: 'Zone 1–2 · 512P 핸들러 · ATE · E-Fail',
         accent: '#f97316',
-        modules: pick(['htv-handler-core', 'htv-efail-ejector', 'htv-enclosure']),
+        modules: pick(['htv-ate-tester', 'htv-handler-core', 'htv-efail-ejector', 'htv-enclosure']),
       },
       {
         label: 'Zone 3 · 제습 에어락 & 바이패스 · Closed-Loop',

@@ -7,6 +7,7 @@ import {
   HTV_SOCKET_GRID,
   buildHtvEnclosure,
   buildHtvHandlerCore,
+  buildHtvAteTester,
 } from './handlerSection.js';
 import {
   buildHtvEfailEjector,
@@ -20,6 +21,7 @@ import { buildClosedLoopFlow } from './closedLoopFlow.js';
  */
 const HYBRID_HTV_CAMERA_PRESETS = [
   { id: 'overview', labelKo: '전체', position: [1.65, 3.05, 6.75], target: [0.55, 1.05, 0.0] },
+  { id: 'ate-dock', labelKo: '512P ATE 도킹', position: [-3.35, 2.15, -2.55], target: [-1.35, 0.95, -0.45] },
   { id: 'airlock', labelKo: '결로방지·에어락', position: [0.52, 1.80, 2.75], target: [0.42, 1.02, 0.0] },
   { id: 'handler-sites', labelKo: '512P 소켓 매트릭스', position: [-1.45, 2.05, 3.35], target: [-1.35, 1.05, 0.0] },
   { id: 'dual-avi', labelKo: '듀얼레인 6면 AVI', position: [1.95, 1.95, 2.95], target: [1.42, 1.02, 0.0] },
@@ -59,9 +61,10 @@ export function buildHybridHTV(shared) {
   const group = new THREE.Group();
   group.name = 'HYBRID_HTV_Root';
 
-  // Zones 1–3 + Dual-Frame Decoupled Enclosure (owned by @burnin-3d)
+  // Zones 1–3 + Dual-Frame Decoupled Enclosure + Rear 512P ATE Mainframe (owned by @burnin-3d)
   const encMod = buildHtvEnclosure(materials);
   const handlerMod = buildHtvHandlerCore(materials);
+  const ateMod = buildHtvAteTester(materials);
   const efailMod = buildHtvEfailEjector(materials);
   const airlockMod = buildHtvAirlockBypass(materials);
 
@@ -71,7 +74,7 @@ export function buildHybridHTV(shared) {
     getSocketTilePosition: getHtvSocketTilePosition,
   });
 
-  const localModules = [encMod, handlerMod, efailMod, airlockMod];
+  const localModules = [encMod, handlerMod, ateMod, efailMod, airlockMod];
   const subAssemblies = [dualAvi, closedLoop];
 
   for (const mod of localModules) {

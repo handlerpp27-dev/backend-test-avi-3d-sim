@@ -13,8 +13,10 @@ import * as defaultGeoUtils from '../shared/geometryUtils.js';
  *
  * Synced Exact Coordinate Handoffs (`1 unit = 1m`, floor `y = 0`, front `+Z`):
  *   - Main Transfer Rail Datum: Y = 0.92, Z = 0.00 (X ∈ [-1.45, +0.61])
- *   - E-Fail Pre-Filter Drop Chute: X = -0.18, Z = 0.00 -> +0.52, Y = 0.92 -> 0.72
- *   - Bypass Unloader Diverter: X = +0.41, Z = 0.00 -> +0.58, Y = 0.92 -> 0.78
+ *   - E-Fail (BIN 3-8) Reject Chute: X = -0.18, Z = 0.00 -> +0.52, Y = 0.92 -> 0.72 (Crimson)
+ *   - Retest (BIN 2) Pocket Chute:   X = +0.02, Z = 0.00 -> +0.52, Y = 0.92 -> 0.72 (Amber)
+ *   - BIN 1 Electrical Pass Flow:    Proceeds Emerald -> Airlock Cyan -> Dual-Lane 6-Side AVI
+ *   - Bypass Unloader Diverter:      X = +0.41, Z = 0.00 -> +0.58, Y = 0.92 -> 0.78
  *   - 40mm Seismic Frame Break: X ∈ [+0.62, +0.66] (contactless transfer to Zone 4!)
  *   - Zone 4 Dual-Lane Optical Rails: Lane A (Z = -0.22) & Lane B (Z = +0.22), X ∈ [+0.70, +1.76]
  *   - 512P Handler Socket Matrix Target (8 rows × 16 cols = 128 tiles, tileIndex = r*16 + c):
@@ -27,6 +29,7 @@ const BENCH_Y = 0.84;
 const LANE_A_Z = -0.22;
 const LANE_B_Z = 0.22;
 const EFAIL_X = -0.18;
+const RETEST_X = 0.02;
 const BYPASS_X = 0.41;
 const AVI_BEACON_POS = new THREE.Vector3(1.42, 1.54, 0.0);
 
@@ -203,14 +206,37 @@ export function buildClosedLoopFlow(shared = {}, options = {}) {
     mainCarriers.push(c);
   }
 
-  // B. Animated E-Fail Red Reject Chips diverting at X = -0.18 into Front E-Fail Bin (Z = +0.52, Y = 0.72)
-  const efailChipMat = registerMat(textures.createLedMaterial(0xef4444, 1.7));
+  // B. Animated Multi-BIN Reject/Retest Drops in Zone 2
+  //    - BIN 3-8 E-Fail (Crimson) drops at X = -0.18 -> (Z = +0.52, Y = 0.72)
+  //    - BIN 2 Retest (Amber) drops at X = +0.02 -> (Z = +0.52, Y = 0.72)
+  const efailChipMat = registerMat(textures.createLedMaterial(0xef4444, 1.75));
   const efailChips = [];
   for (let i = 0; i < 2; i++) {
-    const chip = geo.makeBox(0.036, 0.008, 0.036, efailChipMat, `htv-efail-drop-${i}`);
+    const chip = geo.makeBox(0.036, 0.008, 0.036, efailChipMat, `htv-bin38-efail-drop-${i}`);
+    chip.position.set(EFAIL_X, RAIL_Y, 0.08);
     group.add(chip);
     efailChips.push({ mesh: chip, offset: i * 0.5 });
   }
+
+  const retestChipMat = registerMat(textures.createLedMaterial(0xf59e0b, 1.75));
+  const retestChips = [];
+  for (let i = 0; i < 2; i++) {
+    const chip = geo.makeBox(0.036, 0.008, 0.036, retestChipMat, `htv-bin2-retest-drop-${i}`);
+    chip.position.set(RETEST_X, RAIL_Y, 0.08);
+    group.add(chip);
+    retestChips.push({ mesh: chip, offset: 0.25 + i * 0.5 });
+  }
+
+  // Compact Rail-Side Diverter Indicator LEDs at BIN 3-8 (X=-0.18) and BIN 2 (X=+0.02)
+  const efailGateLedMat = registerMat(textures.createLedMaterial(0xef4444, 1.4));
+  const efailGateLed = geo.makeBox(0.056, 0.012, 0.014, efailGateLedMat, 'htv-efail-gate-led');
+  efailGateLed.position.set(EFAIL_X, RAIL_Y - 0.01, 0.062);
+  group.add(efailGateLed);
+
+  const retestGateLedMat = registerMat(textures.createLedMaterial(0xf59e0b, 1.4));
+  const retestGateLed = geo.makeBox(0.056, 0.012, 0.014, retestGateLedMat, 'htv-retest-gate-led');
+  retestGateLed.position.set(RETEST_X, RAIL_Y - 0.01, 0.062);
+  group.add(retestGateLed);
 
   // C. Animated Bypass Diverted Carriers (visible ONLY when aviBypassMode === true, diverting at X=+0.41 -> Z=+0.58)
   const bypassCarriers = [];
@@ -336,6 +362,7 @@ export function buildClosedLoopFlow(shared = {}, options = {}) {
   let animTime = 0;
   let flowPhase = 0;
   let efailPhase = 0;
+  let retestPhase = 0;
   let lastTargetTileIndex = 42;
   const tmpPos = new THREE.Vector3();
   const tmpTarget = new THREE.Vector3();
@@ -381,31 +408,40 @@ export function buildClosedLoopFlow(shared = {}, options = {}) {
     const dryCurtain = htv.airlockDryCurtain !== false;
     const pulse = htv.activeFeedbackPulse || null;
     const pulseActive = Boolean(pulse && pulse.active);
+    const testPhase = htv.testPhase || 'DC_AC_TEST';
+    const effectiveUph = htv.effectiveUph ?? (dualLane ? 32000 : 20000);
 
-    const flowRate = isBypass ? 0.95 : dualLane ? 1.25 : 0.78;
+    // Couple carrier flow pace directly to live effectiveUph (reflects Test Time 15s/54s/90s & Dual/Single-Lane!)
+    const uphScale = THREE.MathUtils.clamp(effectiveUph / 28000, 0.55, 1.35);
+    const flowRate = isBypass ? 0.95 : uphScale;
+    const isSortingPhase = testPhase === 'BIN_SORT';
+    const sortBoost = isSortingPhase ? 1.45 : 1.0;
+
     if (playing) {
       animTime += safeDt * Math.min(speed, 8.0);
       flowPhase = (flowPhase + safeDt * 0.16 * speed * flowRate) % 1.0;
-      efailPhase = (efailPhase + safeDt * 0.42 * speed) % 1.0;
+      efailPhase = (efailPhase + safeDt * 0.42 * speed * sortBoost) % 1.0;
+      retestPhase = (retestPhase + safeDt * 0.36 * speed * sortBoost) % 1.0;
     }
 
-    // 1. Main E-Good Carriers (Handler -> Pre-Filter -> Cryo Airlock -> Dual-Lane AVI)
-    const entryColorHex = tempC <= 0 ? 0x38bdf8 : tempC >= 80 ? 0xfb923c : 0x94a3b8;
+    // 1. Main BIN 1 Electrical-Pass Carriers (Emerald BIN1 in Zones 1-2 -> Airlock De-Condensation -> Dual-Lane AVI)
+    const bin1PassHex = 0x22c55e; // Unmistakable Emerald BIN 1 Electrical Pass in Zones 1-2
+    const airlockEntryHex = tempC <= 0 ? 0x38bdf8 : tempC >= 80 ? 0xfb923c : bin1PassHex;
     const stabilizedHex = dryCurtain ? 0x22d3ee : tempC <= 0 ? 0x93c5fd : 0xf59e0b;
 
     for (const c of mainCarriers) {
       const u = (flowPhase + c.offset) % 1.0;
 
       if (isBypass) {
-        // In AVI Bypass Mode, main line feeds up to Zone 3 diverter (X = +0.41) only
+        // In AVI Bypass Mode, BIN 1 carriers feed up to Zone 3 diverter (X = +0.41)
         const x = THREE.MathUtils.lerp(-1.42, BYPASS_X, u);
         c.group.visible = true;
         c.group.position.set(x, RAIL_Y + 0.006, 0);
         if (c.led.material) {
-          const hex = x > 0.15 ? 0xf59e0b : entryColorHex;
+          const hex = x > 0.18 ? 0xf59e0b : bin1PassHex;
           c.led.material.color.setHex(hex);
           c.led.material.emissive?.setHex(hex);
-          c.led.material.emissiveIntensity = 1.45;
+          c.led.material.emissiveIntensity = 1.55;
         }
       } else {
         // Full path X: -1.42 -> +1.74 (length 3.16m)
@@ -423,13 +459,16 @@ export function buildClosedLoopFlow(shared = {}, options = {}) {
         c.group.visible = true;
         c.group.position.set(x, RAIL_Y + 0.006 + (inGap ? 0.003 : 0), z);
 
-        // Thermal de-condensation color transition across Airlock (X: +0.20..+0.62)
+        // Multi-BIN + Thermal color progression:
+        //   Zones 1-2 (X < +0.18): Emerald BIN 1 Electrical Pass
+        //   Zone 3 Airlock (+0.18..+0.62): Thermal Cryo/Hot -> Stabilized Room-Temp Cyan
+        //   Zone 4 AVI (X >= +0.62): Razor-sharp 6-Side Optical Cyan
         let ledHex = stabilizedHex;
-        if (x < 0.20) {
-          ledHex = entryColorHex;
+        if (x < 0.18) {
+          ledHex = bin1PassHex;
         } else if (x < 0.62) {
-          const coolT = smoothstep(0.20, 0.62, x);
-          tmpColor.setHex(entryColorHex).lerp(new THREE.Color(stabilizedHex), coolT);
+          const coolT = smoothstep(0.18, 0.62, x);
+          tmpColor.setHex(airlockEntryHex).lerp(new THREE.Color(stabilizedHex), coolT);
           ledHex = tmpColor.getHex();
         } else {
           ledHex = 0x06e6ff;
@@ -437,20 +476,41 @@ export function buildClosedLoopFlow(shared = {}, options = {}) {
         if (c.led.material) {
           c.led.material.color.setHex(ledHex);
           c.led.material.emissive?.setHex(ledHex);
-          c.led.material.emissiveIntensity = 1.5;
+          c.led.material.emissiveIntensity = testPhase === 'DC_AC_TEST' && x < -0.5 ? 2.1 : 1.55;
         }
       }
     }
 
-    // 2. E-Fail Direct Reject Drops at X = -0.18 (Z: 0.00 -> +0.52, Y: 0.92 -> 0.72)
+    // 2A. BIN 3-8 E-Fail Direct Reject Drops (Crimson) at X = -0.18 (Z: 0.04 -> +0.52, Y: 0.92 -> 0.72)
     for (const ef of efailChips) {
       const p = (efailPhase + ef.offset) % 1.0;
       ef.mesh.visible = true;
       const z = THREE.MathUtils.lerp(0.04, 0.52, p);
-      // Clean parabolic drop into front E-Fail Reject Bin
       const y = RAIL_Y - p * p * 0.20;
       ef.mesh.position.set(EFAIL_X, y, z);
       ef.mesh.rotation.x = p * 0.85;
+    }
+
+    // 2B. BIN 2 Retest Pocket Drops (Amber) at X = +0.02 (Z: 0.04 -> +0.52, Y: 0.92 -> 0.72)
+    for (const rt of retestChips) {
+      const p = (retestPhase + rt.offset) % 1.0;
+      rt.mesh.visible = true;
+      const z = THREE.MathUtils.lerp(0.04, 0.52, p);
+      const y = RAIL_Y - p * p * 0.20;
+      rt.mesh.position.set(RETEST_X, y, z);
+      rt.mesh.rotation.x = p * 0.85;
+    }
+
+    // Diverter gate LEDs pulse brightly during BIN_SORT phase
+    if (efailGateLed.material && 'emissiveIntensity' in efailGateLed.material) {
+      efailGateLed.material.emissiveIntensity = isSortingPhase
+        ? 1.9 + 0.8 * Math.abs(Math.sin(animTime * 12.0))
+        : 1.15 + 0.35 * Math.sin(animTime * 5.0);
+    }
+    if (retestGateLed.material && 'emissiveIntensity' in retestGateLed.material) {
+      retestGateLed.material.emissiveIntensity = isSortingPhase
+        ? 1.9 + 0.8 * Math.abs(Math.sin(animTime * 12.0 + 1.5))
+        : 1.15 + 0.35 * Math.sin(animTime * 5.0 + 1.5);
     }
 
     // 3. Bypass Unloader Diverted Carriers at X = +0.41 (Z: 0.00 -> +0.58, Y: 0.92 -> 0.78)

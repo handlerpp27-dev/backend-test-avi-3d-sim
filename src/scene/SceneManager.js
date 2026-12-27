@@ -183,10 +183,10 @@ export class SceneManager {
       cam.top = 6.5;
       cam.bottom = -6.5;
     } else if (layoutMode === 'hybridhtv') {
-      cam.left = -6.0;
-      cam.right = 6.0;
-      cam.top = 4.8;
-      cam.bottom = -4.8;
+      cam.left = -6.2;
+      cam.right = 6.2;
+      cam.top = 5.4;
+      cam.bottom = -5.4;
     } else if (layoutMode === 'allinone') {
       cam.left = -5.5;
       cam.right = 5.5;
@@ -223,15 +223,15 @@ export class SceneManager {
     });
   }
 
-  _createBayPerimeter(centerX, width, depth, colorHex = 0xfacc15) {
+  _createBayPerimeter(centerX, width, depth, colorHex = 0xfacc15, centerZ = 0) {
     const hw = width * 0.5;
     const hd = depth * 0.5;
     const pts = [
-      new THREE.Vector3(centerX - hw, 0.006, -hd),
-      new THREE.Vector3(centerX + hw, 0.006, -hd),
-      new THREE.Vector3(centerX + hw, 0.006, hd),
-      new THREE.Vector3(centerX - hw, 0.006, hd),
-      new THREE.Vector3(centerX - hw, 0.006, -hd),
+      new THREE.Vector3(centerX - hw, 0.006, centerZ - hd),
+      new THREE.Vector3(centerX + hw, 0.006, centerZ - hd),
+      new THREE.Vector3(centerX + hw, 0.006, centerZ + hd),
+      new THREE.Vector3(centerX - hw, 0.006, centerZ + hd),
+      new THREE.Vector3(centerX - hw, 0.006, centerZ - hd),
     ];
     const geo = new THREE.BufferGeometry().setFromPoints(pts);
     const mat = new THREE.LineBasicMaterial({ color: colorHex, transparent: true, opacity: 0.48 });
@@ -332,9 +332,9 @@ export class SceneManager {
 
     this.hybridHtvBayGroup = new THREE.Group();
     this.hybridHtvBayGroup.visible = false;
-    // Left Handler + Pre-Filter perimeter (rose-amber) & Right Decoupled Dual-Lane AVI bay (cyan)
-    this.hybridHtvBayGroup.add(this._createBayPerimeter(-0.98, 3.05, 2.55, 0xf43f5e));
-    this.hybridHtvBayGroup.add(this._createBayPerimeter(1.56, 1.88, 2.55, 0x22d3ee));
+    // Left Handler + Rear 512P ATE Mainframe (Z extends cleanly to -1.78) & Right Decoupled Dual-Lane AVI bay (cyan)
+    this.hybridHtvBayGroup.add(this._createBayPerimeter(-0.98, 3.08, 3.06, 0xf43f5e, -0.25));
+    this.hybridHtvBayGroup.add(this._createBayPerimeter(1.56, 1.88, 2.55, 0x22d3ee, 0.0));
     // Floor 40mm seismic & de-condensation break strip at X = +0.64
     const htvIsoStrip = new THREE.Mesh(
       new THREE.PlaneGeometry(0.14, 2.55),
@@ -343,9 +343,9 @@ export class SceneManager {
     htvIsoStrip.rotation.x = -Math.PI / 2;
     htvIsoStrip.position.set(0.64, 0.005, 0);
     this.hybridHtvBayGroup.add(htvIsoStrip);
-    const htvGlow = new THREE.Mesh(new THREE.PlaneGeometry(10.0, 5.4), glowMat);
+    const htvGlow = new THREE.Mesh(new THREE.PlaneGeometry(10.4, 6.2), glowMat);
     htvGlow.rotation.x = -Math.PI / 2;
-    htvGlow.position.y = 0.004;
+    htvGlow.position.set(0, 0.004, -0.22);
     this.hybridHtvBayGroup.add(htvGlow);
     floorGroup.add(this.hybridHtvBayGroup);
 

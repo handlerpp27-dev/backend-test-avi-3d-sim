@@ -55,29 +55,48 @@ function createSiteHealthMapTexture() {
     const maskedSet = new Set(maskedList.map((m) => m.tileIndex));
     const pulseTile = htvState.activeFeedbackPulse?.active ? htvState.activeFeedbackPulse.tileIndex : -1;
     const saved = htvState.savedChipsTotal ?? 0;
+    const testPhase = htvState.testPhase || 'DC_AC_TEST';
+    const bins = htvState.binCounts || {};
+    const b1 = bins.bin1Pass ?? 0;
+    const b2 = bins.bin2Retest ?? 0;
+    const bFail = (bins.bin3OpenShort ?? 0) + (bins.bin4FuncFail ?? 0) + (bins.bin5IddqSpeed ?? 0);
 
     ctx.fillStyle = '#071120';
     ctx.fillRect(0, 0, 512, 256);
 
     ctx.fillStyle = maskedSet.size > 0 ? '#991b1b' : '#0f3b6e';
-    ctx.fillRect(0, 0, 512, 36);
+    ctx.fillRect(0, 0, 512, 34);
 
     ctx.fillStyle = '#f8fafc';
-    ctx.font = '800 15px "Consolas", monospace';
+    ctx.font = '800 13px "Consolas", monospace';
     ctx.textBaseline = 'middle';
-    ctx.fillText(`CLOSED-LOOP 512P SITE MAP · MASKED: ${maskedSet.size} · SAVED: ${saved}`, 12, 18);
+    ctx.fillText(`512P SITE MAP · ${testPhase} · MASK:${maskedSet.size} · SAVED:${saved}`, 10, 17);
+
+    // Compact Multi-BIN summary strip
+    ctx.fillStyle = '#0c1b30';
+    ctx.fillRect(0, 34, 512, 22);
+    ctx.font = '700 12px "Consolas", monospace';
+    ctx.fillStyle = '#22c55e';
+    ctx.fillText(`BIN1:${b1}`, 12, 45);
+    ctx.fillStyle = '#f59e0b';
+    ctx.fillText(`BIN2(RT):${b2}`, 165, 45);
+    ctx.fillStyle = '#ef4444';
+    ctx.fillText(`BIN3-8:${bFail}`, 335, 45);
 
     const padX = 16;
-    const padY = 48;
+    const padY = 62;
     const cellW = (512 - padX * 2) / 16;
-    const cellH = (256 - padY - 14) / 8;
+    const cellH = (256 - padY - 12) / 8;
 
     for (let r = 0; r < 8; r++) {
       for (let c = 0; c < 16; c++) {
         const idx = r * 16 + c;
+        const binHash = (idx * 37 + 11) % 100;
         let fill = '#22c55e';
-        if (idx === pulseTile) fill = '#f59e0b';
-        else if (maskedSet.has(idx)) fill = '#ef4444';
+        if (idx === pulseTile) fill = '#fb923c';
+        else if (maskedSet.has(idx)) fill = '#f43f5e';
+        else if (binHash < 3) fill = '#dc2626';
+        else if (binHash < 6) fill = '#f59e0b';
 
         ctx.fillStyle = fill;
         ctx.fillRect(padX + c * cellW + 2, padY + r * cellH + 2, cellW - 4, cellH - 4);
@@ -294,9 +313,24 @@ export function buildHtvEnclosure(materials) {
   leftWall.position.set(-2.38, 1.09, 0);
   shellGroup.add(leftWall);
 
-  const rearLeft = makeRoundedBox(2.90, 1.88, 0.034, 0.008, 2, materials.frameMid);
-  rearLeft.position.set(-0.89, 1.09, -halfD + 0.022);
-  shellGroup.add(rearLeft);
+  // Rear Left Cladding split around recessed ATE Docking Cutout (X ∈ [-1.84, -0.86], Y ∈ [0.14, 0.96])
+  // so the rear 512P ATE Mainframe Manipulator Arm & Coax Umbilicals dock cleanly without clipping!
+  const rearLeftTop = makeRoundedBox(2.90, 1.06, 0.034, 0.008, 2, materials.frameMid);
+  rearLeftTop.position.set(-0.89, 1.50, -halfD + 0.022);
+  shellGroup.add(rearLeftTop);
+
+  const rearLeftWest = makeRoundedBox(0.50, 0.82, 0.034, 0.008, 2, materials.frameMid);
+  rearLeftWest.position.set(-2.09, 0.56, -halfD + 0.022);
+  shellGroup.add(rearLeftWest);
+
+  const rearLeftEast = makeRoundedBox(1.42, 0.82, 0.034, 0.008, 2, materials.frameMid);
+  rearLeftEast.position.set(-0.15, 0.56, -halfD + 0.022);
+  shellGroup.add(rearLeftEast);
+
+  // Dark anodized ATE docking portal collar around cutout
+  const dockArch = makeBox(1.02, 0.052, 0.056, materials.frameDark);
+  dockArch.position.set(-1.35, 0.965, -halfD + 0.024);
+  shellGroup.add(dockArch);
 
   const rearRight = makeRoundedBox(1.62, 1.88, 0.034, 0.008, 2, materials.frameMid);
   rearRight.position.set(1.53, 1.09, -halfD + 0.022);
@@ -568,13 +602,11 @@ export function buildHtvEnclosure(materials) {
             ? 'BYPASS PM'
             : htv.activeFeedbackPulse?.active
               ? 'AUTO-MASK'
-              : htv.dualLaneAvi !== false
-                ? '32K DUAL'
-                : '20K SINGLE';
+              : htv.testPhase || 'DC_AC_TEST';
 
         hmiTex.update({
           title: 'HYBRID-HTV OS',
-          subtitle: `${htv.handlerTempC ?? -40}°C · OEE ${(htv.systemOeePct ?? 90).toFixed(1)}% · MASKED ${maskedCount}`,
+          subtitle: `FT ${htv.testTimeSec ?? 54}s · ${htv.handlerTempC ?? -40}°C · YLD ${(htv.electricalYieldPct ?? 94.2).toFixed(1)}% · MASK ${maskedCount}`,
           accent: htv.condensationRisk === 'RISK' ? '#ef4444' : htv.aviBypassMode ? '#f59e0b' : '#14b8a6',
           mode: 'avi',
           uph: htv.effectiveUph ?? 32000,
@@ -897,35 +929,62 @@ export function buildHtvHandlerCore(materials) {
       }
       soakAirInst.instanceMatrix.needsUpdate = true;
 
-      // Cyclic 55kN Contact Press Plunge (leaves 512P Socket Matrix clearly visible when retracted!)
-      const cycle = (elapsed * (playing ? 0.42 * Math.min(speed, 4.0) : 0.0)) % 1.0;
-      const plunge = cycle < 0.28
-        ? Math.sin((cycle / 0.28) * Math.PI * 0.5)
-        : cycle < 0.58
-          ? 1.0
-          : Math.max(0, 1 - (cycle - 0.58) / 0.30);
-      // Keep chuck slightly higher (1.30 -> 1.04) so the glowing 512P socket grid is ALWAYS legible!
-      chuckGroup.position.y = THREE.MathUtils.lerp(1.30, 1.04, plunge);
+      // Sync 55kN Contact Press Plunge with live `testPhase` (`CONTACT` / `DC_AC_TEST` = engaged; `INDEX` / `BIN_SORT` = retracted!)
+      const testPhase = htv.testPhase;
+      const phaseProg = typeof htv.testPhaseProgress === 'number' ? htv.testPhaseProgress : 0.5;
+      let plunge = 0;
+      if (testPhase === 'CONTACT') {
+        plunge = Math.sin(THREE.MathUtils.clamp(phaseProg, 0, 1) * Math.PI * 0.5);
+      } else if (testPhase === 'DC_AC_TEST') {
+        plunge = 1.0;
+      } else if (testPhase === 'BIN_SORT') {
+        plunge = Math.max(0, 1 - THREE.MathUtils.clamp(phaseProg * 2.2, 0, 1));
+      } else if (testPhase === 'INDEX') {
+        plunge = 0.0;
+      } else {
+        const cycle = (elapsed * (playing ? 0.42 * Math.min(speed, 4.0) : 0.0)) % 1.0;
+        plunge = cycle < 0.28
+          ? Math.sin((cycle / 0.28) * Math.PI * 0.5)
+          : cycle < 0.58
+            ? 1.0
+            : Math.max(0, 1 - (cycle - 0.58) / 0.30);
+      }
+      // Keep chuck slightly elevated (1.32 -> 1.04) so the glowing 512P Multi-BIN Socket Matrix is ALWAYS legible!
+      chuckGroup.position.y = THREE.MathUtils.lerp(1.32, 1.04, plunge);
 
-      // Update Live 512P Socket Matrix Grid colors (Healthy Green / Active Pulse Amber / Auto-Masked RED!)
+      // Update Live 512P Socket Matrix Grid with Multi-BIN colors during DC_AC_TEST / BIN_SORT:
+      // BIN1 Pass (Emerald) | BIN2 Retest (Amber) | BIN3-8 E-Fail (Crimson) | Auto-Masked (Flashing Rose-Red + Beacon)
       const maskedList = Array.isArray(htv.maskedSites) ? htv.maskedSites : [];
       const pulseTile = htv.activeFeedbackPulse?.active ? htv.activeFeedbackPulse.tileIndex : -1;
-      const maskedKey = `${maskedList.map((m) => m.tileIndex).join(',')}|${pulseTile}`;
+      const maskedKey = `${maskedList.map((m) => m.tileIndex).join(',')}|${pulseTile}|${testPhase || ''}`;
       const bucket = Math.floor(elapsed * 8);
 
       if (bucket !== lastGridBucket || maskedKey !== lastMaskedKey) {
         lastGridBucket = bucket;
         lastMaskedKey = maskedKey;
         const maskedSet = new Set(maskedList.map((m) => m.tileIndex));
+        const showBinResults = testPhase === 'DC_AC_TEST' || testPhase === 'BIN_SORT' || !testPhase;
 
         for (let i = 0; i < totalTiles; i++) {
           if (i === pulseTile) {
             tileInst.setColorAt(i, bucket % 2 === 0 ? _warnColor : _maskedColor);
           } else if (maskedSet.has(i)) {
             tileInst.setColorAt(i, _maskedColor);
+          } else if (showBinResults) {
+            const binHash = (i * 37 + 11) % 100;
+            if (binHash < 3) {
+              // BIN 3-8 Electrical Fail (Crimson)
+              tileInst.setColorAt(i, _tmpColor.setHex(0xdc2626));
+            } else if (binHash < 6) {
+              // BIN 2 Retest (Amber)
+              tileInst.setColorAt(i, _warnColor);
+            } else {
+              // BIN 1 Electrical Pass (Emerald + live cyan AC/DC scan pulse during DC_AC_TEST)
+              const scanHit = testPhase === 'DC_AC_TEST' && ((i + bucket * 5) % 14) < 3;
+              tileInst.setColorAt(i, scanHit ? _testPulseColor : _healthyColor);
+            }
           } else {
-            const scanHit = plunge > 0.75 && ((i + bucket * 5) % 16) < 3;
-            tileInst.setColorAt(i, scanHit ? _testPulseColor : _healthyColor);
+            tileInst.setColorAt(i, _healthyColor);
           }
         }
         tileInst.instanceColor.needsUpdate = true;
@@ -946,6 +1005,386 @@ export function buildHtvHandlerCore(materials) {
       beaconMat.emissiveIntensity = 1.4 + 1.1 * Math.abs(Math.sin(elapsed * 8.0));
     },
     dispose() {
+      for (const m of ownedMaterials) m.dispose();
+    },
+  };
+}
+
+/**
+ * Generates a live-updating ATE Oscilloscope & Multi-BIN Waveform CanvasTexture
+ * mounted on the rear 512P Memory ATE Mainframe (`htv-ate-tester`).
+ */
+function createAteScopeTexture() {
+  const canvas = document.createElement('canvas');
+  canvas.width = 512;
+  canvas.height = 320;
+  const ctx = canvas.getContext('2d');
+  const tex = new THREE.CanvasTexture(canvas);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  tex.anisotropy = 4;
+
+  function draw(htv = {}) {
+    const phase = htv.testPhase || 'DC_AC_TEST';
+    const testSec = htv.testTimeSec ?? 54;
+    const tactSec = htv.tactTimeSec ?? 57.8;
+    const uph = htv.handlerCapUph ?? 31900;
+    const samples = Array.isArray(htv.waveformSamples) && htv.waveformSamples.length >= 8
+      ? htv.waveformSamples
+      : Array.from({ length: 24 }, (_, i) => 0.5 + 0.35 * Math.sin(i * 0.75));
+    const bins = htv.binCounts || {};
+    const b1 = bins.bin1Pass ?? 0;
+    const b2 = bins.bin2Retest ?? 0;
+    const bFail = (bins.bin3OpenShort ?? 0) + (bins.bin4FuncFail ?? 0) + (bins.bin5IddqSpeed ?? 0);
+
+    // Dark instrument CRT/OLED background
+    ctx.fillStyle = '#050d1a';
+    ctx.fillRect(0, 0, 512, 320);
+
+    // Header bar
+    ctx.fillStyle = '#9f1229';
+    ctx.fillRect(0, 0, 512, 42);
+    ctx.fillStyle = '#ffffff';
+    ctx.font = '800 18px "Segoe UI", Arial, sans-serif';
+    ctx.textBaseline = 'middle';
+    ctx.fillText('ADVANTEST T5503HS2 · 512P ATE SCOPE', 14, 21);
+
+    ctx.fillStyle = phase === 'DC_AC_TEST' ? '#22d3ee' : phase === 'BIN_SORT' ? '#22c55e' : '#f59e0b';
+    ctx.fillRect(390, 8, 110, 26);
+    ctx.fillStyle = '#04101d';
+    ctx.font = '800 13px "Consolas", monospace';
+    ctx.textAlign = 'center';
+    ctx.fillText(phase, 445, 21);
+    ctx.textAlign = 'left';
+
+    // Oscilloscope grid
+    const gx = 16;
+    const gy = 54;
+    const gw = 480;
+    const gh = 148;
+    ctx.fillStyle = '#071426';
+    ctx.fillRect(gx, gy, gw, gh);
+    ctx.strokeStyle = 'rgba(56, 189, 248, 0.18)';
+    ctx.lineWidth = 1;
+    for (let x = gx; x <= gx + gw; x += 48) {
+      ctx.beginPath(); ctx.moveTo(x, gy); ctx.lineTo(x, gy + gh); ctx.stroke();
+    }
+    for (let y = gy; y <= gy + gh; y += 37) {
+      ctx.beginPath(); ctx.moveTo(gx, y); ctx.lineTo(gx + gw, y); ctx.stroke();
+    }
+    ctx.strokeStyle = '#1e3a5f';
+    ctx.lineWidth = 2;
+    ctx.strokeRect(gx, gy, gw, gh);
+
+    // Channel 1 (Cyan High-Speed DQ/DQS Signal Waveform)
+    ctx.strokeStyle = phase === 'DC_AC_TEST' ? '#22d3ee' : '#38bdf8';
+    ctx.lineWidth = 3;
+    ctx.beginPath();
+    const stepX = gw / Math.max(1, samples.length - 1);
+    samples.forEach((v, i) => {
+      const px = gx + i * stepX;
+      const py = gy + gh - 16 - THREE.MathUtils.clamp(v, 0.05, 0.95) * (gh - 32);
+      if (i === 0) ctx.moveTo(px, py);
+      else ctx.lineTo(px, py);
+    });
+    ctx.stroke();
+
+    // Channel 2 (Emerald Clock/IDDQ Reference Trace)
+    ctx.strokeStyle = '#22c55e';
+    ctx.lineWidth = 2;
+    ctx.beginPath();
+    samples.forEach((v, i) => {
+      const px = gx + i * stepX;
+      const py = gy + gh * 0.65 - (v - 0.5) * 44;
+      if (i === 0) ctx.moveTo(px, py);
+      else ctx.lineTo(px, py);
+    });
+    ctx.stroke();
+
+    // Bottom Telemetry Cards
+    ctx.fillStyle = '#0c1b30';
+    ctx.fillRect(16, 214, 480, 92);
+    ctx.strokeStyle = '#1e3a5f';
+    ctx.strokeRect(16, 214, 480, 92);
+
+    ctx.fillStyle = '#94a3b8';
+    ctx.font = '700 13px "Consolas", monospace';
+    ctx.fillText(`TEST TIME: ${testSec}s  |  TACT: ${Number(tactSec).toFixed(1)}s  |  FT CAP: ${Math.round(uph).toLocaleString()} UPH`, 28, 238);
+
+    ctx.fillStyle = '#22c55e';
+    ctx.font = '800 16px "Consolas", monospace';
+    ctx.fillText(`BIN1 PASS: ${b1.toLocaleString()}`, 28, 276);
+    ctx.fillStyle = '#f59e0b';
+    ctx.fillText(`BIN2 RT: ${b2.toLocaleString()}`, 208, 276);
+    ctx.fillStyle = '#ef4444';
+    ctx.fillText(`BIN3-8: ${bFail.toLocaleString()}`, 356, 276);
+
+    tex.needsUpdate = true;
+  }
+
+  draw();
+  tex.update = draw;
+  return tex;
+}
+
+// =============================================================================
+// Module 9: `htv-ate-tester`
+// Rear 512P Memory ATE Mainframe (`Advantest T5503HS2 / 512P ATE`),
+// Live ATE Oscilloscope Screen, High-Speed PE Card Cage, Chilled-Water Manifold,
+// Articulated Test-Head Manipulator Arm & Twin Coaxial Umbilicals with Animated Signal Pulses!
+// Bounds: X ∈ [-2.05, -0.75], Y ∈ [0.000, 1.92], Z ∈ [-1.62, -1.02] (+ manipulator/umbilicals to Z = -0.38)
+// =============================================================================
+export function buildHtvAteTester(materials) {
+  const group = new THREE.Group();
+  group.name = 'htv-ate-tester';
+
+  const ownedMaterials = [];
+  const ownedTextures = [];
+
+  const cx = -1.40;
+  const cz = -1.32;
+  const W = 1.28;
+  const H = 1.90;
+  const D = 0.58;
+
+  // 1. Heavy Anti-Vibration Base & 4 Leveling Feet flush at Y = 0.000
+  for (const sx of [-0.54, 0.54]) {
+    for (const sz of [-0.22, 0.22]) {
+      const pad = makeCylinder(0.044, 0.050, 0.018, 16, materials.rubberDark);
+      pad.position.set(cx + sx, 0.009, cz + sz);
+      group.add(pad);
+
+      const collar = makeCylinder(0.034, 0.038, 0.014, 14, materials.brushedSteel);
+      collar.position.set(cx + sx, 0.025, cz + sz);
+      group.add(collar);
+    }
+  }
+
+  const basePlinth = makeRoundedBox(W, 0.09, D, 0.012, 2, materials.frameDark, 'AteMainframePlinth');
+  basePlinth.position.set(cx, 0.075, cz);
+  group.add(basePlinth);
+
+  // 2. Main 512P Memory ATE Cabinet Body (Deep Slate + Advantest Crimson Signature Crown)
+  const mainBody = makeRoundedBox(W - 0.04, H - 0.28, D - 0.04, 0.016, 3, materials.accentNavy, 'AteMainframeBody');
+  mainBody.position.set(cx, 0.12 + (H - 0.28) * 0.5, cz);
+  group.add(mainBody);
+
+  const crownCap = makeRoundedBox(W, 0.18, D, 0.014, 3, materials.frameDark, 'AteCrownCap');
+  crownCap.position.set(cx, H - 0.09, cz);
+  group.add(crownCap);
+
+  // Advantest Crimson accent bands wrapping cabinet crown
+  const crimsonBand = makeBox(W + 0.012, 0.036, D + 0.012, materials.accentCrimson);
+  crimsonBand.position.set(cx, H - 0.175, cz);
+  group.add(crimsonBand);
+
+  // Crisp Rear ATE Nameplate facing -Z (directly framed by `ate-dock` camera preset!)
+  const atePlateTex = createLabelTexture({
+    brand: 'ADVANTEST T5503HS2',
+    model: '512P MEMORY ATE',
+    subtitle: 'HIGH-SPEED ALPG · 512-SITE DIRECT DOCK',
+    accent: '#ef4444',
+    bg: '#131b2c',
+    width: 1024,
+    height: 196,
+  });
+  ownedTextures.push(atePlateTex);
+  const atePlateMat = new THREE.MeshStandardMaterial({
+    map: atePlateTex,
+    roughness: 0.26,
+    metalness: 0.20,
+  });
+  ownedMaterials.push(atePlateMat);
+
+  const rearPlate = new THREE.Mesh(new THREE.PlaneGeometry(1.16, 0.145), atePlateMat);
+  rearPlate.rotation.y = Math.PI;
+  rearPlate.position.set(cx, H - 0.088, cz - D * 0.5 - 0.004);
+  group.add(rearPlate);
+
+  // 3. Live ATE Oscilloscope & Waveform Monitor on Rear Upper Face (-Z)
+  const scopeTex = createAteScopeTexture();
+  ownedTextures.push(scopeTex);
+  const scopeMat = new THREE.MeshStandardMaterial({
+    map: scopeTex,
+    emissive: new THREE.Color(0xffffff),
+    emissiveMap: scopeTex,
+    emissiveIntensity: 0.78,
+    roughness: 0.18,
+  });
+  ownedMaterials.push(scopeMat);
+
+  const scopeBezel = makeRoundedBox(0.68, 0.44, 0.038, 0.010, 2, materials.frameDark, 'AteOscilloscopeBezel');
+  scopeBezel.position.set(cx - 0.22, 1.38, cz - D * 0.5 - 0.014);
+  group.add(scopeBezel);
+
+  const scopeScreen = new THREE.Mesh(new THREE.PlaneGeometry(0.62, 0.385), scopeMat);
+  scopeScreen.rotation.y = Math.PI;
+  scopeScreen.position.set(cx - 0.22, 1.38, cz - D * 0.5 - 0.035);
+  group.add(scopeScreen);
+
+  // 4. Visible High-Speed Pin-Electronics (PE) / ALPG Card Bay on Rear Lower Face (-Z)
+  const peCage = makeRoundedBox(1.12, 0.86, 0.06, 0.008, 2, materials.frameDark, 'AtePeCardCage');
+  peCage.position.set(cx, 0.62, cz - D * 0.5 + 0.008);
+  group.add(peCage);
+
+  const peLedMats = [];
+  for (let i = 0; i < 12; i++) {
+    const px = cx - 0.495 + i * 0.090;
+    const blade = makeBox(0.068, 0.78, 0.028, i % 3 === 0 ? materials.anodizedSilver : materials.frameMid);
+    blade.position.set(px, 0.62, cz - D * 0.5 - 0.012);
+    group.add(blade);
+
+    const lMat = createLedMaterial(i % 2 === 0 ? 0x22d3ee : 0x22c55e, 1.4);
+    ownedMaterials.push(lMat);
+    const led = makeBox(0.022, 0.028, 0.014, lMat);
+    led.position.set(px, 0.92, cz - D * 0.5 - 0.028);
+    group.add(led);
+    peLedMats.push({ mat: lMat, i });
+  }
+
+  // Side Chilled-Water Thermal Manifold on East Wall of ATE Mainframe (X = -0.75)
+  for (const [mz, mat] of [[-0.14, materials.accentTeal], [0.14, materials.copperBus]]) {
+    const pipe = makeCylinder(0.018, 0.018, 1.24, 14, mat);
+    pipe.position.set(cx + W * 0.5 + 0.022, 0.86, cz + mz);
+    group.add(pipe);
+  }
+  const chillGauge = makeCylinder(0.042, 0.042, 0.028, 16, materials.anodizedSilver);
+  chillGauge.rotation.z = Math.PI / 2;
+  chillGauge.position.set(cx + W * 0.5 + 0.032, 1.38, cz);
+  group.add(chillGauge);
+
+  // 5. Heavy Articulated Test-Head Manipulator Arm linking ATE Cabinet to Bottom 512P Test Head
+  const manipPillar = makeRoundedBox(0.16, 1.46, 0.16, 0.012, 2, materials.frameDark, 'AteManipulatorPillar');
+  manipPillar.position.set(-0.92, 0.76, -1.04);
+  group.add(manipPillar);
+
+  const manipYoke = makeRoundedBox(0.14, 0.14, 0.76, 0.012, 2, materials.anodizedSilver, 'AteManipulatorArm');
+  manipYoke.position.set(-0.94, 0.58, -0.68);
+  group.add(manipYoke);
+
+  const manipCollar = makeCylinder(0.075, 0.075, 0.18, 16, materials.accentCrimson);
+  manipCollar.position.set(-0.92, 0.58, -1.04);
+  group.add(manipCollar);
+
+  // 6. Twin Thick High-Speed Coaxial & Power Umbilical Cable Bundles + Animated Signal Pulses!
+  const umbCurveLeft = new THREE.CatmullRomCurve3([
+    new THREE.Vector3(-1.58, 0.86, -1.04),
+    new THREE.Vector3(-1.56, 0.54, -0.82),
+    new THREE.Vector3(-1.50, 0.50, -0.60),
+    new THREE.Vector3(-1.46, 0.56, -0.38),
+  ]);
+  const umbCurveRight = new THREE.CatmullRomCurve3([
+    new THREE.Vector3(-1.22, 0.86, -1.04),
+    new THREE.Vector3(-1.24, 0.54, -0.82),
+    new THREE.Vector3(-1.26, 0.50, -0.60),
+    new THREE.Vector3(-1.24, 0.56, -0.38),
+  ]);
+
+  const umbTubeL = new THREE.Mesh(new THREE.TubeGeometry(umbCurveLeft, 24, 0.036, 12, false), materials.rubberDark);
+  umbTubeL.castShadow = true;
+  umbTubeL.name = 'AteUmbilicalLeft';
+  group.add(umbTubeL);
+
+  const umbTubeR = new THREE.Mesh(new THREE.TubeGeometry(umbCurveRight, 24, 0.036, 12, false), materials.rubberDark);
+  umbTubeR.castShadow = true;
+  umbTubeR.name = 'AteUmbilicalRight';
+  group.add(umbTubeR);
+
+  // Animated Glowing Cyan High-Speed Test-Signal Pulse Rings traveling along both Umbilical Cables!
+  const pulseCount = 12;
+  const pulseGeo = new THREE.TorusGeometry(0.046, 0.011, 8, 18);
+  const pulseMat = new THREE.MeshBasicMaterial({
+    color: 0x06e6ff,
+    transparent: true,
+    opacity: 0.90,
+    blending: THREE.AdditiveBlending,
+    depthWrite: false,
+  });
+  ownedMaterials.push(pulseMat);
+
+  const umbPulseInst = new THREE.InstancedMesh(pulseGeo, pulseMat, pulseCount);
+  umbPulseInst.castShadow = false;
+  const pulseItems = [];
+  const _pt = new THREE.Vector3();
+  const _tan = new THREE.Vector3();
+  const _zAxis = new THREE.Vector3(0, 0, 1);
+  const _quat = new THREE.Quaternion();
+
+  for (let i = 0; i < pulseCount; i++) {
+    const isRight = i % 2 === 1;
+    const curve = isRight ? umbCurveRight : umbCurveLeft;
+    const u = (Math.floor(i / 2) / (pulseCount / 2)) % 1;
+    pulseItems.push({ curve, u });
+
+    curve.getPointAt(u, _pt);
+    curve.getTangentAt(u, _tan).normalize();
+    _quat.setFromUnitVectors(_zAxis, _tan);
+    _dummy.position.copy(_pt);
+    _dummy.quaternion.copy(_quat);
+    _dummy.scale.set(1, 1, 1);
+    _dummy.updateMatrix();
+    umbPulseInst.setMatrixAt(i, _dummy.matrix);
+  }
+  umbPulseInst.instanceMatrix.needsUpdate = true;
+  umbPulseInst.computeBoundingBox();
+  umbPulseInst.computeBoundingSphere();
+  group.add(umbPulseInst);
+
+  tagModule(group, 'htv-ate-tester', 'hybridhtv', {
+    explodedOffset: [-0.45, 0.0, -0.75],
+  });
+
+  let elapsed = 0;
+  let lastScopeRedraw = -1;
+
+  return {
+    id: 'htv-ate-tester',
+    equipmentId: 'hybridhtv',
+    object3D: group,
+    explodedOffset: [-0.45, 0.0, -0.75],
+    update(simState, dt) {
+      const safeDt = dt || 0.016;
+      elapsed += safeDt;
+
+      const playing = simState?.playing !== false;
+      const speed = simState?.speed ?? 1.0;
+      const htv = simState?.hybridhtv || {};
+      const phase = htv.testPhase || 'DC_AC_TEST';
+      const activeTest = phase === 'DC_AC_TEST' || phase === 'CONTACT';
+
+      // Animate glowing high-speed test-signal pulses shooting into the 512P Hi-Fix dock!
+      const pulseSpeed = playing ? (activeTest ? 1.45 : 0.45) * Math.min(speed, 4.0) : 0.0;
+      pulseMat.opacity = activeTest ? 0.92 : 0.35;
+      pulseMat.color.setHex(phase === 'DC_AC_TEST' ? 0x06e6ff : phase === 'BIN_SORT' ? 0x22c55e : 0x38bdf8);
+
+      for (let i = 0; i < pulseCount; i++) {
+        const item = pulseItems[i];
+        item.u = (item.u + safeDt * pulseSpeed) % 1;
+        item.curve.getPointAt(item.u, _pt);
+        item.curve.getTangentAt(item.u, _tan).normalize();
+        _quat.setFromUnitVectors(_zAxis, _tan);
+        const s = 0.85 + 0.30 * Math.sin(item.u * Math.PI);
+        _dummy.position.copy(_pt);
+        _dummy.quaternion.copy(_quat);
+        _dummy.scale.set(s, s, s);
+        _dummy.updateMatrix();
+        umbPulseInst.setMatrixAt(i, _dummy.matrix);
+      }
+      umbPulseInst.instanceMatrix.needsUpdate = true;
+
+      // Animate PE / ALPG card LEDs
+      for (const item of peLedMats) {
+        const wave = 0.55 + 0.95 * Math.abs(Math.sin(elapsed * (activeTest ? 9.0 : 3.0) + item.i * 0.7));
+        item.mat.emissiveIntensity = playing ? wave : 0.35;
+      }
+
+      // Redraw live ATE Oscilloscope waveform screen at ~4 Hz
+      if (elapsed - lastScopeRedraw >= 0.25 || lastScopeRedraw < 0) {
+        lastScopeRedraw = elapsed;
+        scopeTex.update(htv);
+      }
+    },
+    dispose() {
+      for (const t of ownedTextures) t.dispose();
       for (const m of ownedMaterials) m.dispose();
     },
   };

@@ -1,7 +1,7 @@
 /**
  * Cleanroom Dark-Glass HMI & HUD Manager
  * for Semiconductor Backend Test & 6-Side AVI 3D Simulator
- * (DI DM1600CH · DI DM1900N · Intekplus iPIS-SQ340HX · 3-Stage Line · Project TRINITY-X1)
+ * (DI DM1600CH · DI DM1900N · iPIS-SQ340HX · 3-Stage Line · TRINITY-X1 · HYBRID-HTV)
  */
 
 import {
@@ -16,12 +16,17 @@ import {
   ALLINONE_BURNIN_PRESETS,
   ALLINONE_PRODUCT_VERDICTS,
   ALLINONE_RD_ROADMAP,
+  HTV_ARCHITECTURE_PILLARS,
+  HTV_PATENT_CLAIMS,
+  HTV_ROI_MODEL,
   getModuleMetadata,
 } from '../data/equipmentSpecs.js';
 import {
   buildComparisonModalHTML,
   buildIntegrationModalHTML,
+  buildHtvProposalModalHTML,
   updateIntegrationStudioInPlace,
+  updateHtvRoiModalInPlace,
   getBenchmarkScenario,
 } from './modals.js';
 import {
@@ -31,6 +36,12 @@ import {
 } from './detailPopup.js';
 
 const SPEED_QUICK_PRESETS = [0.5, 1, 2, 5, 10, 20];
+const HTV_TEMP_PRESETS = [
+  { temp: -40, label: '-40°C', title: '극저온 -40°C 테스트 (결로 방지 제습 에어락 검증)' },
+  { temp: 25, label: '25°C', title: '상온 테스트 (25°C RT)' },
+  { temp: 85, label: '85°C', title: '고온 DRAM/NAND 테스트 (+85°C)' },
+  { temp: 125, label: '125°C', title: '초고온 차량/서버 테스트 (+125°C)' },
+];
 
 const PHASE_LABELS_KO = {
   LOAD: 'BIB 투입',
@@ -92,6 +103,9 @@ function normalizeSpecsBundle(raw) {
       allInOneBurnInPresets: ALLINONE_BURNIN_PRESETS,
       allInOneProductVerdicts: ALLINONE_PRODUCT_VERDICTS,
       allInOneRdRoadmap: ALLINONE_RD_ROADMAP,
+      htvPillars: HTV_ARCHITECTURE_PILLARS,
+      htvPatents: HTV_PATENT_CLAIMS,
+      htvRoiModel: HTV_ROI_MODEL,
     };
   }
   const specs = raw.EQUIPMENT_SPECS || (raw.dm1600ch ? raw : DEFAULT_EQUIPMENT_SPECS);
@@ -107,6 +121,9 @@ function normalizeSpecsBundle(raw) {
     allInOneBurnInPresets: raw.ALLINONE_BURNIN_PRESETS || ALLINONE_BURNIN_PRESETS,
     allInOneProductVerdicts: raw.ALLINONE_PRODUCT_VERDICTS || ALLINONE_PRODUCT_VERDICTS,
     allInOneRdRoadmap: raw.ALLINONE_RD_ROADMAP || ALLINONE_RD_ROADMAP,
+    htvPillars: raw.HTV_ARCHITECTURE_PILLARS || HTV_ARCHITECTURE_PILLARS,
+    htvPatents: raw.HTV_PATENT_CLAIMS || HTV_PATENT_CLAIMS,
+    htvRoiModel: raw.HTV_ROI_MODEL || HTV_ROI_MODEL,
   };
 }
 
@@ -127,16 +144,21 @@ export class UIManager {
     this.allInOneBurnInPresets = bundle.allInOneBurnInPresets;
     this.allInOneProductVerdicts = bundle.allInOneProductVerdicts;
     this.allInOneRdRoadmap = bundle.allInOneRdRoadmap;
+    this.htvPillars = bundle.htvPillars;
+    this.htvPatents = bundle.htvPatents;
+    this.htvRoiModel = bundle.htvRoiModel;
 
     this._state = simState || null;
     this._selectedModule = null;
     this._inspectorOpen = true;
-    this._activeModal = null; // null | 'compare' | 'integration'
+    this._activeModal = null; // null | 'compare' | 'integration' | 'htv-proposal'
     this._studioTab = 'simulator'; // 'simulator' | 'verdicts' | 'roadmap'
+    this._htvTab = 'architecture'; // 'architecture' | 'patents' | 'roi'
     this._activeCamPresetId = 'overview';
     this._lastCameraEquipKey = '';
     this._lastInspectorSig = '';
     this._lastHoverId = null;
+    this._lastToastText = '';
 
     this._els = {};
     this._boundKeyDown = this._onKeyDown.bind(this);
@@ -154,10 +176,10 @@ export class UIManager {
 
     this.container.innerHTML = `
       <div class="hud-shell">
-        <!-- 1. TOP NAVIGATION BAR -->
+        <!-- 1. TOP NAVIGATION BAR (6 Equipment Tabs + View Mode + 4 Actions) -->
         <header class="hud-topbar" role="banner">
           <div class="topbar-left">
-            <div class="brand-chip" title="반도체 후공정 번인·6면 AVI 3D 시뮬레이터">
+            <div class="brand-chip" title="반도체 후공정 번인·6면 AVI·HYBRID-HTV 3D 시뮬레이터">
               <span class="brand-glyph" aria-hidden="true"></span>
               <span class="brand-text">BACKEND 3D</span>
             </div>
@@ -165,22 +187,25 @@ export class UIManager {
             <nav class="equip-tabs" role="tablist" aria-label="설비 선택">
               <button type="button" class="eq-tab eq-dm1600" data-equipment="dm1600ch" role="tab" title="DI DM1600CH DRAM 번인 (단축키 1)">
                 <span class="eq-dot dot-dm1600"></span>
-                <span class="eq-label">DM1600CH <small>(DRAM 번인)</small></span>
+                <span class="eq-label">DM1600CH <small>(DRAM)</small></span>
               </button>
               <button type="button" class="eq-tab eq-dm1900" data-equipment="dm1900n" role="tab" title="DI DM1900N NAND MFT (단축키 2)">
                 <span class="eq-dot dot-dm1900"></span>
-                <span class="eq-label">DM1900N <small>(NAND MFT)</small></span>
+                <span class="eq-label">DM1900N <small>(NAND)</small></span>
               </button>
               <button type="button" class="eq-tab eq-sq340" data-equipment="sq340hx" role="tab" title="Intekplus iPIS-SQ340HX 6면 AVI (단축키 3)">
                 <span class="eq-dot dot-sq340"></span>
-                <span class="eq-label">iPIS-SQ340HX <small>(6면 AVI)</small></span>
+                <span class="eq-label">iPIS-SQ340HX <small>(AVI)</small></span>
               </button>
               <button type="button" class="eq-tab eq-line" data-equipment="line" role="tab" title="3공정 라인 연계 (단축키 4)">
                 <span class="eq-tri-dots" aria-hidden="true"><i class="dot-dm1600"></i><i class="dot-handler"></i><i class="dot-sq340"></i></span>
-                <span class="eq-label">3공정 라인 연계</span>
+                <span class="eq-label">3공정 라인</span>
               </button>
               <button type="button" class="eq-tab eq-allinone" data-equipment="allinone" role="tab" title="Project TRINITY-X1: 3공정 1대 통합 3D 컨셉 (단축키 5)">
-                <span class="eq-label">⚡ 3공정 통합 3D</span>
+                <span class="eq-label">⚡ 3공정 통합</span>
+              </button>
+              <button type="button" class="eq-tab eq-hybridhtv" data-equipment="hybridhtv" role="tab" title="HYBRID-HTV: 512P Handler + 32k Dual-Lane 6면 AVI 2-in-1 (단축키 6)">
+                <span class="eq-label">🔥 HYBRID-HTV</span>
               </button>
             </nav>
           </div>
@@ -197,7 +222,10 @@ export class UIManager {
                 설비 비교표
               </button>
               <button type="button" class="action-btn action-integration" data-open-modal="integration" title="3공정 통합(All-in-One) 심층 타당성 검토 스튜디오">
-                3공정 통합 심층 검토
+                3공정 심층 검토
+              </button>
+              <button type="button" class="action-btn action-htv-proposal" data-open-modal="htv-proposal" title="HYBRID-HTV 2-in-1 기획서 · 5대 특허 · 3년 ROI 시뮬레이터">
+                HYBRID-HTV 기획·특허·ROI
               </button>
               <button type="button" class="action-btn action-reset" data-action="reset-camera" title="카메라 시점 초기화 (단축키 R)">
                 카메라 리셋
@@ -205,6 +233,12 @@ export class UIManager {
             </div>
           </div>
         </header>
+
+        <!-- FLOATING CLOSED-LOOP ALERT TOAST (HYBRID-HTV mode) -->
+        <div class="hud-htv-toast" id="hud-htv-toast" hidden role="status" aria-live="polite">
+          <span class="htv-toast-dot" aria-hidden="true"></span>
+          <span class="htv-toast-text" id="hud-htv-toast-text"></span>
+        </div>
 
         <!-- 2. RIGHT-SIDE COLLAPSIBLE SUBSYSTEM INSPECTOR -->
         <aside class="hud-inspector" id="hud-inspector" aria-label="서브시스템 인스펙터">
@@ -486,6 +520,73 @@ export class UIManager {
                 </button>
               </div>
             </div>
+
+            <!-- Context E: HYBRID-HTV Flagship 2-in-1 Controls -->
+            <div class="ctx-panel ctx-hybridhtv" id="ctx-hybridhtv" hidden>
+              <div class="ctx-controls">
+                <div class="ctrl-group">
+                  <div class="pill-group" role="group" aria-label="핸들러 테스트 온도">
+                    ${HTV_TEMP_PRESETS.map(
+                      (p) => `
+                      <button
+                        type="button"
+                        class="pill-btn"
+                        data-htv-temp="${p.temp}"
+                        title="${escapeHtml(p.title)}"
+                      >${escapeHtml(p.label)}</button>
+                    `
+                    ).join('')}
+                  </div>
+                </div>
+
+                <div class="ctrl-group">
+                  <button type="button" class="toggle-chip active" id="btn-htv-duallane" data-action="toggle-htv-duallane" title="Dual-Lane 32,000 UPH (1:1 정합) vs Single-Lane 20,000 UPH 전환">
+                    <span class="chip-led"></span>Dual-Lane 32k
+                  </button>
+                  <button type="button" class="toggle-chip active" id="btn-htv-closedloop" data-action="toggle-htv-closedloop" title="AVI-소켓 Closed-Loop 4.2초 자동 마스킹 전환">
+                    <span class="chip-led"></span>Closed-Loop
+                  </button>
+                  <button type="button" class="toggle-chip" id="btn-htv-bypass" data-action="toggle-htv-bypass" title="AVI PM 시 12-Tray 스마트 버퍼 & 전면 바이패스 언로더 가동">
+                    <span class="chip-led"></span>AVI 바이패스
+                  </button>
+                  <button type="button" class="toggle-chip active" id="btn-htv-curtain" data-action="toggle-htv-curtain" title="-70°C 노점 초건조 N₂ 제습 에어커튼 ON/OFF">
+                    <span class="chip-led"></span>제습 커튼
+                  </button>
+                </div>
+
+                <div class="ctrl-group">
+                  <button type="button" class="htv-inject-btn" id="btn-htv-inject" data-action="inject-htv-defect" title="512P 핸들러 특정 소켓에 물리적 볼 눌림/치핑 불량 주입 → Closed-Loop 역추적 실증">
+                    ⚡ 소켓 불량 주입
+                  </button>
+                  <button type="button" class="htv-reset-btn" id="btn-htv-reset" data-action="reset-htv-sockets" title="차단된 소켓 자동 세정 및 마스킹 초기화">
+                    🔄 소켓 세정
+                  </button>
+                </div>
+              </div>
+
+              <div class="kpi-strip">
+                <div class="kpi-badge">
+                  <span class="kpi-label">실효 UPH</span>
+                  <strong class="kpi-val val-cyan" id="kpi-htv-uph">32,000</strong>
+                </div>
+                <div class="kpi-badge">
+                  <span class="kpi-label">시스템 OEE</span>
+                  <strong class="kpi-val val-good" id="kpi-htv-oee">93.8%</strong>
+                </div>
+                <div class="kpi-badge" id="kpi-htv-dew-box">
+                  <span class="kpi-label">결로 마진</span>
+                  <strong class="kpi-val val-good" id="kpi-htv-dew">+38.0°C SAFE</strong>
+                </div>
+                <div class="kpi-badge kpi-htv-defense">
+                  <span class="kpi-label">차단 소켓 / 방어 칩</span>
+                  <strong class="kpi-val">
+                    <span class="val-warn" id="kpi-htv-masked">0개</span>
+                    <span class="val-sep">/</span>
+                    <span class="val-good" id="kpi-htv-saved">0칩</span>
+                  </strong>
+                </div>
+              </div>
+            </div>
           </div>
 
           <!-- Row 2: Shared Transport & Dynamic Camera Angle Presets -->
@@ -520,7 +621,7 @@ export class UIManager {
             <div class="transport-right">
               <span class="ctrl-label cam-label">시점</span>
               <div class="cam-preset-pills" id="dock-cam-presets" role="group" aria-label="카메라 프리셋"></div>
-              <span class="shortcut-hint" title="단축키: Space 재생/정지 · 1~5 설비 전환 · V 뷰모드 순환 · R 카메라 리셋 · Esc 닫기">Space · 1-5 · V · R</span>
+              <span class="shortcut-hint" title="단축키: Space 재생/정지 · 1~6 설비 전환 · V 뷰모드 순환 · R 카메라 리셋 · Esc 닫기">Space · 1-6 · V · R</span>
             </div>
           </div>
         </footer>
@@ -537,6 +638,8 @@ export class UIManager {
 
     const q = (sel) => this.container.querySelector(sel);
     this._els = {
+      htvToast: q('#hud-htv-toast'),
+      htvToastText: q('#hud-htv-toast-text'),
       inspector: q('#hud-inspector'),
       inspHeaderTitle: q('#insp-header-title'),
       inspDetail: q('#inspector-detail'),
@@ -545,6 +648,7 @@ export class UIManager {
       ctxAvi: q('#ctx-avi'),
       ctxLine: q('#ctx-line'),
       ctxAllInOne: q('#ctx-allinone'),
+      ctxHybridHtv: q('#ctx-hybridhtv'),
       biTempSlider: q('#bi-temp-slider'),
       biTargetTemp: q('#bi-target-temp'),
       btnBiAirflow: q('#btn-bi-airflow'),
@@ -583,6 +687,16 @@ export class UIManager {
       kpiAioVerdictBtn: q('#kpi-aio-verdict-btn'),
       kpiAioScore: q('#kpi-aio-score'),
       kpiAioVerdict: q('#kpi-aio-verdict'),
+      btnHtvDualLane: q('#btn-htv-duallane'),
+      btnHtvClosedLoop: q('#btn-htv-closedloop'),
+      btnHtvBypass: q('#btn-htv-bypass'),
+      btnHtvCurtain: q('#btn-htv-curtain'),
+      kpiHtvUph: q('#kpi-htv-uph'),
+      kpiHtvOee: q('#kpi-htv-oee'),
+      kpiHtvDewBox: q('#kpi-htv-dew-box'),
+      kpiHtvDew: q('#kpi-htv-dew'),
+      kpiHtvMasked: q('#kpi-htv-masked'),
+      kpiHtvSaved: q('#kpi-htv-saved'),
       btnPlayPause: q('#btn-play-pause'),
       playIcon: q('#play-icon'),
       playLabel: q('#play-label'),
@@ -639,10 +753,15 @@ export class UIManager {
           this._activeCamPresetId = 'overview';
           this.callbacks.setEquipment?.('allinone');
         }
+        if (act === 'goto-hybridhtv') {
+          this._closeModal();
+          this._activeCamPresetId = 'overview';
+          this.callbacks.setEquipment?.('hybridhtv');
+        }
         return;
       }
 
-      // Studio sub-tabs
+      // Feasibility Studio sub-tabs
       const studioTabBtn = target.closest('[data-studio-tab]');
       if (studioTabBtn) {
         this._studioTab = studioTabBtn.dataset.studioTab || 'simulator';
@@ -650,7 +769,22 @@ export class UIManager {
         return;
       }
 
-      // Studio interactive controls (synced 2-way with simState.allinone)
+      // HYBRID-HTV Proposal modal sub-tabs
+      const htvTabBtn = target.closest('[data-htv-tab]');
+      if (htvTabBtn) {
+        this._htvTab = htvTabBtn.dataset.htvTab || 'architecture';
+        this._renderHtvProposalModal();
+        return;
+      }
+
+      // HYBRID-HTV ROI quick line buttons
+      const htvRoiBtn = target.closest('[data-htv-roi-lines]');
+      if (htvRoiBtn) {
+        this.callbacks.setHtvRoiLines?.(Number(htvRoiBtn.dataset.htvRoiLines));
+        return;
+      }
+
+      // Studio interactive controls
       const studioArch = target.closest('[data-studio-arch]');
       if (studioArch) {
         this.callbacks.setAllInOneArch?.(studioArch.dataset.studioArch);
@@ -757,6 +891,13 @@ export class UIManager {
         return;
       }
 
+      // HYBRID-HTV temperature presets
+      const htvTempBtn = target.closest('[data-htv-temp]');
+      if (htvTempBtn) {
+        this.callbacks.setHtvTemp?.(Number(htvTempBtn.dataset.htvTemp));
+        return;
+      }
+
       // Camera presets
       const camBtn = target.closest('[data-camera-preset]');
       if (camBtn) {
@@ -802,17 +943,31 @@ export class UIManager {
           this.callbacks.toggleAllInOneCarrier?.();
         } else if (action === 'toggle-aio-viz') {
           this.callbacks.toggleAllInOneViz?.();
+        } else if (action === 'toggle-htv-duallane') {
+          this.callbacks.toggleHtvDualLane?.();
+        } else if (action === 'toggle-htv-closedloop') {
+          this.callbacks.toggleHtvClosedLoop?.();
+        } else if (action === 'toggle-htv-bypass') {
+          this.callbacks.toggleHtvBypass?.();
+        } else if (action === 'toggle-htv-curtain') {
+          this.callbacks.toggleHtvDryCurtain?.();
+        } else if (action === 'inject-htv-defect') {
+          this.callbacks.injectHtvSocketDefect?.();
+        } else if (action === 'reset-htv-sockets') {
+          this.callbacks.resetHtvSockets?.();
         }
       }
     });
 
-    // Delegated range inputs inside the Feasibility Studio modal
+    // Delegated range inputs inside modals (Feasibility Studio & HYBRID-HTV ROI)
     this._els.modalDialog?.addEventListener('input', (e) => {
       const id = e.target?.id;
       if (id === 'st-slider-bimin') {
         this.callbacks.setAllInOneBurnInMin?.(Number(e.target.value));
       } else if (id === 'st-slider-bicap') {
         this.callbacks.setAllInOneCapacity?.(Number(e.target.value));
+      } else if (id === 'htv-roi-slider') {
+        this.callbacks.setHtvRoiLines?.(Number(e.target.value));
       }
     });
 
@@ -871,6 +1026,21 @@ export class UIManager {
     }
   }
 
+  _renderHtvProposalModal() {
+    if (!this._els.modalDialog) return;
+    const htv = this._state?.hybridhtv || {};
+    this._els.modalDialog.innerHTML = buildHtvProposalModalHTML({
+      htv,
+      htvTab: this._htvTab,
+      pillars: this.htvPillars,
+      patents: this.htvPatents,
+      roiModel: this.htvRoiModel,
+    });
+    if (this._htvTab === 'roi') {
+      updateHtvRoiModalInPlace(this._els.modalDialog, htv, this.htvRoiModel);
+    }
+  }
+
   _openModal(type) {
     this._activeModal = type;
     if (!this._els.modalBackdrop || !this._els.modalDialog) return;
@@ -879,6 +1049,8 @@ export class UIManager {
       this._els.modalDialog.innerHTML = buildComparisonModalHTML(this.comparisonTable);
     } else if (type === 'integration') {
       this._renderIntegrationModal();
+    } else if (type === 'htv-proposal') {
+      this._renderHtvProposalModal();
     }
     this._els.modalBackdrop.hidden = false;
   }
@@ -977,7 +1149,7 @@ export class UIManager {
   }
 
   /**
-   * Public contract: synchronizes all HUD controls, KPIs, camera presets, inspector, and open Studio modal.
+   * Public contract: synchronizes all HUD controls, KPIs, camera presets, inspector, and open modals.
    */
   sync(simState) {
     if (!simState || !this.container) return;
@@ -1014,16 +1186,23 @@ export class UIManager {
     const isAvi = activeEq === 'sq340hx';
     const isLine = activeEq === 'line';
     const isAllInOne = activeEq === 'allinone';
+    const isHybridHtv = activeEq === 'hybridhtv';
 
     if (this._els.ctxBurnIn) this._els.ctxBurnIn.hidden = !isBurnIn;
     if (this._els.ctxAvi) this._els.ctxAvi.hidden = !isAvi;
     if (this._els.ctxLine) this._els.ctxLine.hidden = !isLine;
     if (this._els.ctxAllInOne) this._els.ctxAllInOne.hidden = !isAllInOne;
+    if (this._els.ctxHybridHtv) this._els.ctxHybridHtv.hidden = !isHybridHtv;
 
     if (isBurnIn) this._syncBurnIn(simState);
     if (isAvi) this._syncAvi(simState);
     if (isLine) this._syncLine(simState);
     if (isAllInOne) this._syncAllInOne(simState);
+    if (isHybridHtv) {
+      this._syncHybridHtv(simState);
+    } else if (this._els.htvToast && !this._els.htvToast.hidden) {
+      this._els.htvToast.hidden = true;
+    }
 
     // 3. Transport controls & dynamic camera presets
     this._syncTransport(simState);
@@ -1032,9 +1211,12 @@ export class UIManager {
     // 4. Right-side subsystem inspector (only re-renders on structural change)
     this._syncInspector(simState);
 
-    // 5. Live in-place sync for open Feasibility Studio modal
+    // 5. Live in-place sync for open interactive studio modals
     if (this._activeModal === 'integration' && this._studioTab === 'simulator' && simState.allinone) {
       updateIntegrationStudioInPlace(this._els.modalDialog, simState.allinone);
+    }
+    if (this._activeModal === 'htv-proposal' && this._htvTab === 'roi' && simState.hybridhtv) {
+      updateHtvRoiModalInPlace(this._els.modalDialog, simState.hybridhtv, this.htvRoiModel);
     }
   }
 
@@ -1082,12 +1264,8 @@ export class UIManager {
       this._els.kpiBiSlots.textContent = `${active} / ${total}`;
     }
 
-    if (this._els.kpiBiPass) {
-      this._els.kpiBiPass.textContent = formatInt(bi.passCount);
-    }
-    if (this._els.kpiBiFail) {
-      this._els.kpiBiFail.textContent = formatInt(bi.failCount);
-    }
+    if (this._els.kpiBiPass) this._els.kpiBiPass.textContent = formatInt(bi.passCount);
+    if (this._els.kpiBiFail) this._els.kpiBiFail.textContent = formatInt(bi.failCount);
   }
 
   _syncAvi(simState) {
@@ -1118,21 +1296,11 @@ export class UIManager {
       this._els.aviDefectVal.textContent = `${defectRate.toFixed(1)}%`;
     }
 
-    if (this._els.kpiAviUph) {
-      this._els.kpiAviUph.textContent = formatInt(avi.liveUph ?? avi.uphTarget ?? 20500);
-    }
-    if (this._els.kpiAviCov) {
-      this._els.kpiAviCov.textContent = avi.coverageLabel || '6면 100%';
-    }
-    if (this._els.kpiAviGood) {
-      this._els.kpiAviGood.textContent = formatInt(avi.goodCount);
-    }
-    if (this._els.kpiAviRework) {
-      this._els.kpiAviRework.textContent = formatInt(avi.reworkCount);
-    }
-    if (this._els.kpiAviReject) {
-      this._els.kpiAviReject.textContent = formatInt(avi.rejectCount);
-    }
+    if (this._els.kpiAviUph) this._els.kpiAviUph.textContent = formatInt(avi.liveUph ?? avi.uphTarget ?? 20500);
+    if (this._els.kpiAviCov) this._els.kpiAviCov.textContent = avi.coverageLabel || '6면 100%';
+    if (this._els.kpiAviGood) this._els.kpiAviGood.textContent = formatInt(avi.goodCount);
+    if (this._els.kpiAviRework) this._els.kpiAviRework.textContent = formatInt(avi.reworkCount);
+    if (this._els.kpiAviReject) this._els.kpiAviReject.textContent = formatInt(avi.rejectCount);
     if (this._els.kpiAviLast) {
       const side = avi.lastDefectSide ? `[${avi.lastDefectSide}] ` : '';
       const txt = avi.lastDefect ? `${side}${avi.lastDefect}` : '양품 정상 통과 중';
@@ -1148,15 +1316,9 @@ export class UIManager {
     const aviUph = Number(line.aviUph ?? 20500);
     const prog = Array.isArray(line.stageProgress) ? line.stageProgress : [0.35, 0.65, 0.55];
 
-    if (this._els.lineUphBi) {
-      this._els.lineUphBi.textContent = `${formatInt(biUph)} UPH/대`;
-    }
-    if (this._els.lineUphHd) {
-      this._els.lineUphHd.textContent = `${formatInt(hdUph)} UPH`;
-    }
-    if (this._els.lineUphAvi) {
-      this._els.lineUphAvi.textContent = `${formatInt(aviUph)} UPH`;
-    }
+    if (this._els.lineUphBi) this._els.lineUphBi.textContent = `${formatInt(biUph)} UPH/대`;
+    if (this._els.lineUphHd) this._els.lineUphHd.textContent = `${formatInt(hdUph)} UPH`;
+    if (this._els.lineUphAvi) this._els.lineUphAvi.textContent = `${formatInt(aviUph)} UPH`;
 
     const bars = [this._els.lineBar0, this._els.lineBar1, this._els.lineBar2];
     bars.forEach((bar, i) => {
@@ -1220,9 +1382,7 @@ export class UIManager {
       this._els.btnAioViz.setAttribute('aria-pressed', String(on));
     }
 
-    if (this._els.kpiAioUph) {
-      this._els.kpiAioUph.textContent = formatInt(aio.systemUph);
-    }
+    if (this._els.kpiAioUph) this._els.kpiAioUph.textContent = formatInt(aio.systemUph);
 
     if (this._els.kpiAioOee) {
       const oee = Number(aio.systemOeePct ?? 0);
@@ -1255,19 +1415,93 @@ export class UIManager {
     }
   }
 
+  _syncHybridHtv(simState) {
+    const htv = simState.hybridhtv || {};
+    const tempC = Math.round(Number(htv.handlerTempC ?? -40));
+
+    this.container.querySelectorAll('[data-htv-temp]').forEach((btn) => {
+      btn.classList.toggle('active', Number(btn.dataset.htvTemp) === tempC);
+    });
+
+    if (this._els.btnHtvDualLane) {
+      const on = htv.dualLaneAvi !== false;
+      this._els.btnHtvDualLane.classList.toggle('active', on);
+      this._els.btnHtvDualLane.setAttribute('aria-pressed', String(on));
+    }
+
+    if (this._els.btnHtvClosedLoop) {
+      const on = htv.closedLoopEnabled !== false;
+      this._els.btnHtvClosedLoop.classList.toggle('active', on);
+      this._els.btnHtvClosedLoop.classList.toggle('is-warn-off', !on);
+      this._els.btnHtvClosedLoop.setAttribute('aria-pressed', String(on));
+    }
+
+    if (this._els.btnHtvBypass) {
+      const on = Boolean(htv.aviBypassMode);
+      this._els.btnHtvBypass.classList.toggle('active', on);
+      this._els.btnHtvBypass.classList.toggle('is-bypass-on', on);
+      this._els.btnHtvBypass.setAttribute('aria-pressed', String(on));
+    }
+
+    if (this._els.btnHtvCurtain) {
+      const on = htv.airlockDryCurtain !== false;
+      this._els.btnHtvCurtain.classList.toggle('active', on);
+      this._els.btnHtvCurtain.classList.toggle('is-warn-off', !on);
+      this._els.btnHtvCurtain.setAttribute('aria-pressed', String(on));
+    }
+
+    if (this._els.kpiHtvUph) {
+      this._els.kpiHtvUph.textContent = formatInt(htv.effectiveUph ?? 32000);
+    }
+
+    if (this._els.kpiHtvOee) {
+      const oee = Number(htv.systemOeePct ?? 93.8);
+      this._els.kpiHtvOee.textContent = `${oee.toFixed(1)}%`;
+      this._els.kpiHtvOee.className = `kpi-val ${oee >= 88 ? 'val-good' : oee >= 72 ? 'val-warn' : 'val-bad'}`;
+    }
+
+    const dewMargin = Number(htv.dewPointMarginC ?? 38.0);
+    const isRisk = String(htv.condensationRisk || 'SAFE').toUpperCase() === 'RISK';
+    if (this._els.kpiHtvDew) {
+      this._els.kpiHtvDew.textContent = `${dewMargin >= 0 ? '+' : ''}${dewMargin.toFixed(1)}°C ${isRisk ? 'RISK' : 'SAFE'}`;
+      this._els.kpiHtvDew.className = `kpi-val ${isRisk ? 'val-bad' : 'val-good'}`;
+    }
+    if (this._els.kpiHtvDewBox) {
+      this._els.kpiHtvDewBox.classList.toggle('kpi-fail-alert', isRisk);
+    }
+
+    const maskedCount = Array.isArray(htv.maskedSites) ? htv.maskedSites.length : 0;
+    if (this._els.kpiHtvMasked) this._els.kpiHtvMasked.textContent = `${maskedCount}개`;
+    if (this._els.kpiHtvSaved) this._els.kpiHtvSaved.textContent = `${formatInt(htv.savedChipsTotal)}칩`;
+
+    // Floating Closed-Loop / Bypass / Condensation Alert Toast
+    const alertTxt = String(htv.lastAlertText || '').trim();
+    const toast = this._els.htvToast;
+    if (toast) {
+      if (!alertTxt) {
+        toast.hidden = true;
+      } else {
+        toast.hidden = false;
+        if (alertTxt !== this._lastToastText) {
+          this._lastToastText = alertTxt;
+          if (this._els.htvToastText) this._els.htvToastText.textContent = alertTxt;
+          let tone = 'toast-info';
+          if (alertTxt.includes('CLOSED-LOOP')) tone = 'toast-closedloop';
+          else if (alertTxt.includes('경고') || alertTxt.includes('RISK') || alertTxt.includes('OPEN-LOOP')) tone = 'toast-danger';
+          else if (alertTxt.includes('바이패스')) tone = 'toast-bypass';
+          toast.className = `hud-htv-toast ${tone}`;
+        }
+      }
+    }
+  }
+
   _syncTransport(simState) {
     const playing = simState.playing !== false;
     const speed = Number(simState.speed ?? 1);
 
-    if (this._els.btnPlayPause) {
-      this._els.btnPlayPause.classList.toggle('is-playing', playing);
-    }
-    if (this._els.playIcon) {
-      this._els.playIcon.textContent = playing ? '⏸' : '▶';
-    }
-    if (this._els.playLabel) {
-      this._els.playLabel.textContent = playing ? '가동 중' : '일시정지';
-    }
+    if (this._els.btnPlayPause) this._els.btnPlayPause.classList.toggle('is-playing', playing);
+    if (this._els.playIcon) this._els.playIcon.textContent = playing ? '⏸' : '▶';
+    if (this._els.playLabel) this._els.playLabel.textContent = playing ? '가동 중' : '일시정지';
 
     if (this._els.speedSlider && document.activeElement !== this._els.speedSlider) {
       this._els.speedSlider.value = String(speed);
@@ -1338,7 +1572,11 @@ export class UIManager {
       activeEq === 'allinone'
         ? `${simState.allinone?.archMode || ''}:${simState.allinone?.verdictTier || ''}:${Math.round(simState.allinone?.feasibilityScore ?? 0)}`
         : '';
-    const sig = `${activeEq}|${selectedId}|${lineBi}|${aioKey}`;
+    const htvKey =
+      activeEq === 'hybridhtv'
+        ? `${simState.hybridhtv?.dualLaneAvi ? 1 : 0}:${simState.hybridhtv?.aviBypassMode ? 1 : 0}:${simState.hybridhtv?.maskedSites?.length || 0}:${simState.hybridhtv?.savedChipsTotal || 0}:${Math.round((simState.hybridhtv?.systemOeePct ?? 0) * 10)}`
+        : '';
+    const sig = `${activeEq}|${selectedId}|${lineBi}|${aioKey}|${htvKey}`;
 
     if (sig === this._lastInspectorSig) return;
     this._lastInspectorSig = sig;
@@ -1348,6 +1586,8 @@ export class UIManager {
         this._els.inspHeaderTitle.textContent = '3공정 라인 모듈 탐색기';
       } else if (activeEq === 'allinone') {
         this._els.inspHeaderTitle.textContent = 'TRINITY-X1 3공정 통합 모듈';
+      } else if (activeEq === 'hybridhtv') {
+        this._els.inspHeaderTitle.textContent = 'HYBRID-HTV 2-in-1 모듈';
       } else {
         const eq = this.equipmentSpecs[activeEq];
         this._els.inspHeaderTitle.textContent = eq ? `${eq.shortName} 모듈 탐색기` : '설비 모듈 탐색기';
@@ -1361,6 +1601,7 @@ export class UIManager {
         equipmentSpecs: this.equipmentSpecs,
         lineBurnInType: lineBi,
         allinoneState: simState.allinone || null,
+        hybridHtvState: simState.hybridhtv || null,
       });
     }
 

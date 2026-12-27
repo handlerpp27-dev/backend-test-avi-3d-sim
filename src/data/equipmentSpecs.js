@@ -4,7 +4,130 @@
  * for DI DM1600CH, DI DM1900N, Intekplus iPIS-SQ340HX, and Linked Handler.
  */
 
-export const EQUIPMENT_IDS = Object.freeze(['dm1600ch', 'dm1900n', 'sq340hx', 'handler', 'allinone']);
+export const EQUIPMENT_IDS = Object.freeze(['dm1600ch', 'dm1900n', 'sq340hx', 'handler', 'allinone', 'hybridhtv']);
+
+export const HTV_ARCHITECTURE_PILLARS = Object.freeze([
+  {
+    id: 'pillar-prefilter',
+    zone: 'Zone 1–2',
+    titleKo: '전기 불량(E-Fail) 사전 필터링 & 직결 배출',
+    metric: 'AVI 불필요 검사 3.5% 제거 · 512P 컨택 즉시 선별',
+    descKo:
+      '512P ATE 파이널 테스트 직후 언로드 셔틀에서 전기 불량(E-Fail) 소자를 전면 전용 E-Fail 빈으로 즉시 드롭하고, 전기 양품(E-Good)만 에어락과 6면 AVI로 통과시켜 광학 부하와 과검 손실을 원천 차단합니다.',
+  },
+  {
+    id: 'pillar-airlock',
+    zone: 'Zone 3',
+    titleKo: '-70°C 노점 제습 에어락 & 12-Tray 스마트 바이패스 버퍼',
+    metric: '-40°C → 23°C 결로 마진 +28°C · AVI PM 중 핸들러 무정지',
+    descKo:
+      '초건조 N₂ 에어커튼으로 -40°C 저온 테스트 완료 패키지를 무결로 급속 복온하고, 40mm 물리 프레임 단절 + 엘라스토머 벨로우즈로 55kN 프레스 진동을 차단합니다. AVI 점검 시 12-Tray 버퍼와 전면 바이패스 언로더로 핸들러 단독 가동을 유지합니다.',
+  },
+  {
+    id: 'pillar-duallane',
+    zone: 'Zone 4',
+    titleKo: '독립 석정반 4점 에어스프링 + 듀얼 레인 32k UPH 6면 HEXA AVI',
+    metric: '32,000 UPH (1:1 핸들러 정합) · 광학 드리프트 0.65μm',
+    descKo:
+      '1.5Hz 공압 에어스프링 4점 독립 석정반 위에 Lane A/B 병렬 6면 HEXA 광학계(Top 무아레 + 4-Side 프리즘 + Bottom 3D 볼)를 배치해 512P 핸들러(32k UPH)와 1:1 무대기 택타임을 달성합니다.',
+  },
+  {
+    id: 'pillar-closedloop',
+    zone: 'Zone 4 → Zone 1',
+    titleKo: '실시간 Closed-Loop 소켓-AVI 결함 역추적 & 자동 마스킹',
+    metric: '응답 시간 < 5초 · 소켓 손상 대량 불량 99% 사전 방어',
+    descKo:
+      'AVI Edge AI가 특정 패턴 외관 불량(볼 눌림·코너 치핑·핀 스크래치)을 검출하면 캐리어 ID-사이트 맵으로 원인 핸들러 소켓 번호(1~512)를 역추적하여 3연속 검출 시 5초 이내 자동 마스킹(Site Disable) 명령을 송신합니다.',
+  },
+]);
+
+export const HTV_PATENT_CLAIMS = Object.freeze([
+  {
+    id: 'PAT-01',
+    code: '특허 1호 · E-Fail 사전 배제',
+    titleKo: '전기적 불량(E-Fail) 사전 배제 인라인 6면 AVI 통합 장치',
+    category: '물류 / 광학 부하 절감',
+    independentClaim:
+      '512P ATE 파이널 테스트 직후 언로드 셔틀에서 전기적 불량(E-Fail) 패키지를 광학 존 진입 전 전면 전용 리젝트 빈으로 선행 배출하고, 전기 양품(E-Good) 패키지만 후단 에어락과 6면 비전 스테이지로 이송하는 인라인 선별 통합 장치.',
+    dependentClaims: [
+      '전기적 파손·크랙이 동반된 E-Fail 패키지의 광학 챔버 유입을 차단해 텔레센트릭 렌즈 및 프리즘 오염(파티클 낙진)을 방지하는 구조',
+      '약 3.5% E-Fail 사전 필터링으로 광학 스테이지 실효 처리량(+3.5~5.0% UPH)을 추가 확보하는 동기화 스케줄러',
+    ],
+    differentiation: '불필요한 E-Fail 6면 검사 낭비 100% 제거 및 파손 다이로 인한 광학계 오염 원천 차단',
+    valueImpact: '실효 UPH +3.5~5% 증대 및 광학 클리닝 주기 2배 연장',
+  },
+  {
+    id: 'PAT-02',
+    code: '특허 2호 · 열·진동 물리 절연',
+    titleKo: '물리적 40mm 절연 에어락 및 -70°C 노점 급속 결로방지 브릿지',
+    category: '기구 / 제진·제습',
+    independentClaim:
+      '55kN급 가압 프레스를 포함하는 핸들러 프레임과 1.5Hz 이하 공압 에어스프링으로 지지되는 독립 석정반 6면 AVI 프레임을 40mm 이상 물리 단절(X=+0.62..+0.66m)하고, 비접촉 엘라스토머 벨로우즈와 -70°C 노점 초건조 N₂ 에어커튼 브릿지로 연결하는 열·진동 절연 통합 구조.',
+    dependentClaims: [
+      '25Hz 대역 55kN 프레스 충격을 -48.9dB 감쇠하여 광학 드리프트를 0.65μm(허용 ≤2.0μm) 이하로 유지하는 4점 능동 제진부',
+      '-40°C 극저온 테스트 완료 칩을 이슬점 마진 +38°C(SAFE) 조건으로 무결로 급속 복온해 결로 인터록을 수행하는 IR 온도 감시부',
+    ],
+    differentiation: '55kN 프레스 진동(-48.9dB 차단) + -40°C 극저온 결로(+38°C 마진)를 40mm 물리 단절 에어락으로 동시 해결',
+    valueImpact: '핵심 원천 특허 (경쟁사 모방 진입장벽 최상)',
+  },
+  {
+    id: 'PAT-03',
+    code: '특허 3호 · Closed-Loop 방어',
+    titleKo: '6면 AVI 기반 512P 핸들러 소켓 실시간 역추적 및 4.2초 자동 마스킹(Closed-Loop) 방법',
+    category: 'AI / 폐루프 품질 제어',
+    independentClaim:
+      '인라인 6면 AVI Edge AI에서 검출된 기계적 컨택 결함(솔더볼 눌림·크랙·치핑·푸셔 찍힘·공면도)을 테스트 사이트 좌표(Site #1~512)와 실시간 매핑하고, 동일 소켓 기인 결함 3연속 발생 시 50ms 이내 HSMS 명령(총 응답 ~4.2초)으로 원인 소켓을 자동 마스킹(Disable)하는 폐루프 품질 방어 방법.',
+    dependentClaims: [
+      '딥러닝 결함 분류기가 공정 기인 불량과 핸들러 소켓/푸셔 기인 손상을 구별해 오차단(False Mask)을 방지하는 필터링 단계',
+      '자동 마스킹 누적 시 예지보전(PM) 및 자동 소켓 클리닝을 트리거해 사고당 ~240칩(연간 48,000칩/라인) 대량 스크랩을 방어하는 제어 로직',
+    ],
+    differentiation: '기존 오프라인 OHT 사후 검출(30~120분 지연 · 수만 칩 폐기)을 4.2초 실시간 자동 차단으로 혁신',
+    valueImpact: '라인당 연 3.60억 원(48,000칩) 스크랩 방어 핵심 수익 특허',
+  },
+  {
+    id: 'PAT-04',
+    code: '특허 4호 · 무정지 바이패스',
+    titleKo: '직렬 OEE 보전용 12-Tray 수직 스마트 버퍼 및 독립 바이패스 언로더',
+    category: '물류 / OEE 보전',
+    independentClaim:
+      '핸들러와 AVI 사이의 에어락 구역에 12트레이 수직 스마트 버퍼와 전면 독립 바이패스 JEDEC 언로더를 구비하여, 단기 AVI 정지(≤2분)는 버퍼로 흡수하고 장기 AVI PM 시에는 핸들러를 정지하지 않고 전면 바이패스로 무중단 반출하는 디커플링 물류 장치.',
+    dependentClaims: [
+      'AVI 바이패스 전환 시 핸들러 UPH 100%를 보존하고 직렬 시스템 OEE를 90.2% → 93.8% 수준으로 회복시키는 스케줄러',
+      '바이패스 반출 트레이에 미검사(AVI-Pending) MES/RFID 플래그를 자동 기록해 전수 검사 누락을 원천 방지하는 추적 모듈',
+    ],
+    differentiation: '직렬 통합기 최대 약점(AVI PM 시 핸들러 동반 정지)을 12-Tray 버퍼 + 독립 바이패스로 완전 해소',
+    valueImpact: '양산 라인 도입 결정적 실용 특허 (OEE +3.6%p 보전)',
+  },
+  {
+    id: 'PAT-05',
+    code: '특허 5호 · 32k 1:1 듀얼 레인',
+    titleKo: '512P 핸들러 1:1 정합 듀얼-레인 병렬 6면 HEXA 광학 스테이지',
+    category: '광학 / 택타임 정합',
+    independentClaim:
+      '단일 독립 석정반 위에 2개의 병렬 6면 HEXA 광학 검사 레인(Lane A/B, Z=±0.22m)을 배치하여 512P 파이널 테스트 핸들러의 32,000 UPH 처리 속도와 1:1 무대기 동기화하고, 단일 레인 대비 핸들러 대기 손실(37.5%)을 제거하는 초고속 인라인 비전 스테이지.',
+    dependentClaims: [
+      'Lane A/B 중 일측 광학 헤드 점검 시 잔여 레인 단독 운용(20,000 UPH Degraded Mode)으로 무정지 생산을 유지하는 페일오버 제어',
+      '듀얼 레인 6면 판정 결과와 512P 전기 BIN을 융합해 단일 3-Bin JEDEC 스태커로 배출하며 풋프린트를 -41.5% 절감하는 통합 소터',
+    ],
+    differentiation: '단일 레인 AVI(20k UPH)의 37.5% 핸들러 유휴 병목 완전 제거 + 독립 배치 대비 설치 면적 -41.5% 절감',
+    valueImpact: '32,000 UPH 1:1 정합 및 클린룸 면적 6.64m²/라인 절감 특허',
+  },
+]);
+
+export const HTV_ROI_MODEL = Object.freeze({
+  fxKrwPerUsd: 1350, // ₩13.5억 = $1.0M (docs/hybrid-htv-proposal-and-patents.md 기준)
+  standaloneCapexPerLineKrwB: 32.0, // 억원 (1× Handler 15.0억 + 1.5× AVI 13.5억 + OHT/Buffer 3.5억)
+  htvCapexPerLineKrwB: 26.5,        // 억원 (-5.5억 / -17.2% upfront CapEx 절감)
+  incrementalModuleCostPerLineKrwB: 11.5, // 억원 (증분 통합 모듈 기준 Payback 산정)
+  annualClosedLoopScrapSavePerLineKrwB: 3.60, // 억원/년 (48,000칩/라인·년)
+  annualHandlingScrapSavePerLineKrwB: 1.35,   // 억원/년 (18,000칩/라인·년)
+  annualCleanroomSpaceSavePerLineKrwB: 1.66,  // 억원/년 (6.64m²/라인 클린룸/HVAC)
+  annualLaborOhtSavePerLineKrwB: 0.89,        // 억원/년 (인력·OHT/물류 절감)
+  standaloneFootprintPerLineM2: 16.00,
+  htvFootprintPerLineM2: 9.36,      // 4.80m × 1.95m
+  floorSavedPerLineM2: 6.64,        // -41.5% 면적 절감
+  annualScrapSavedChipsPerLine: 66000, // 48k Closed-Loop + 18k Handling
+});
 
 export const ALLINONE_ARCH_MODES = Object.freeze([
   {
@@ -806,6 +929,142 @@ export const EQUIPMENT_SPECS = Object.freeze({
         sensors: ['빈별 만재 광센서', '통합 MES/GEM 데이터 퓨전 링크'],
         cameraOffset: [2.55, 1.45, 2.55],
         cameraTarget: [1.92, 0.95, 0.0],
+      },
+    ],
+  },
+
+  hybridhtv: {
+    id: 'hybridhtv',
+    name: 'HYBRID-HTV (Handler + AVI)',
+    shortName: 'HYBRID-HTV',
+    koreanName: 'HYBRID-HTV 512P 파이널 테스트 핸들러 + 듀얼 레인 6면 AVI 2-in-1 통합기',
+    vendor: 'Flagship 2-in-1 Architecture',
+    category: 'Handler + 6-Side AVI 2-in-1',
+    badge: '최적 통합기',
+    accentColor: '#f43f5e',
+    dimensions: { width: 4.8, height: 2.25, depth: 1.95 },
+    footprintLabel: '4.80m(W) × 2.25m(H) × 1.95m(D) (물리 분리 듀얼 프레임)',
+    summary:
+      '512P 파이널 테스트 핸들러(32,000 UPH)와 듀얼 레인 6면 HEXA AVI(32,000 UPH)를 물리 분리 제진·제습 에어락과 12-Tray 스마트 바이패스 버퍼로 직결하고, 실시간 Closed-Loop 소켓-AVI 역추적 자동 마스킹을 탑재한 최우선 산업화 2-in-1 플래그십 설비입니다.',
+    keySpecs: {
+      '핵심 아키텍처': '512P Final Test Handler + Dual-Lane 6-Side HEXA AVI (1:1 정합)',
+      '처리량 (UPH)': '32,000 UPH (Dual-Lane 1:1 정합 · Single-Lane 20k 대비 +60%)',
+      '극저온 결로 차단': '-40°C ~ +125°C 대응 · -70°C 노점 N₂ 제습 에어락',
+      '진동 / 광학 절연': '40mm 프레임 물리 단절 + 1.5Hz 4점 에어스프링 석정반 (0.65μm)',
+      'Closed-Loop 방어': 'AVI 외관 결함 → 원인 소켓(1~512) 역추적 < 5초 자동 마스킹',
+      'OEE 보전 / ROI': '12-Tray 스마트 버퍼 & 바이패스 (OEE 89.5% · 3년 ROI ~1.9년 회수)',
+    },
+    cameraPresets: [
+      { id: 'overview', labelKo: '전체', position: [1.65, 3.05, 6.75], target: [0.55, 1.05, 0.0] },
+      { id: 'airlock', labelKo: '제습 에어락·버퍼', position: [0.52, 1.8, 2.75], target: [0.42, 1.02, 0.0] },
+      { id: 'handler-sites', labelKo: '512P 소켓 매트릭스', position: [-1.45, 2.05, 3.35], target: [-1.35, 1.05, 0.0] },
+      { id: 'dual-avi', labelKo: '듀얼 레인 6면 AVI', position: [1.95, 1.95, 2.95], target: [1.42, 1.02, 0.0] },
+      { id: 'closed-loop', labelKo: 'Closed-Loop 피드백', position: [0.25, 2.45, 4.85], target: [0.05, 1.25, 0.0] },
+    ],
+    modules: [
+      {
+        id: 'htv-enclosure',
+        equipmentId: 'hybridhtv',
+        name: '물리 단절 듀얼 프레임 외장 · 듀얼 Closed-Loop HMI · 시그널 타워',
+        englishName: 'Split Dual-Frame Cleanroom Enclosure & Closed-Loop HMI',
+        category: '외장 / 관제',
+        description:
+          '좌측 512P 핸들러 프레임과 우측 듀얼 레인 AVI 프레임을 X=+0.62..+0.66m 구간에서 완전히 단절한 플래그십 외장, 실시간 512P 사이트 헬스맵 듀얼 HMI 및 4단 시그널 타워입니다.',
+        specs: { '외장 치수': '4.80m(W) × 2.25m(H) × 1.95m(D)', '물리 절연': '40mm 지면~상부 완전 프레임 단절', '관제': '512P 사이트 맵 + 6면 비전 통합 HMI' },
+        sensors: ['양측 프레임 가속도계', '도어 인터록', 'SECS/GEM E84'],
+        cameraOffset: [1.65, 3.05, 6.75],
+        cameraTarget: [0.55, 1.05, 0.0],
+      },
+      {
+        id: 'htv-handler-core',
+        equipmentId: 'hybridhtv',
+        name: 'Zone 1 · 512P 파이널 테스트 핸들러 코어 & 실시간 소켓 매트릭스',
+        englishName: 'Zone 1 512P Final Test Handler Core & Live Socket Matrix',
+        category: 'Zone 1 · 512P 핸들러',
+        description:
+          'JEDEC 로더, -40~+125°C 소크/디소크 열챔버, 하부 512P ATE 도킹, 55kN 프레스와 실시간 상태가 표시되는 512P 소켓 매트릭스(녹색 정상 / 황색 주의 / 적색 Closed-Loop 자동 차단)입니다.',
+        specs: { '동시 측정': '512P (시각화 8×16 타일 매트릭스)', '온도 범위': '-40°C ~ +125°C 광대역 열제어', '최대 처리량': '32,000 UPH (택타임 57.6초)' },
+        sensors: ['512P 컨택 로드셀', '사이트별 자동 마스킹 릴레이', '챔버 RTD'],
+        cameraOffset: [-1.45, 2.05, 3.35],
+        cameraTarget: [-1.35, 1.05, 0.0],
+      },
+      {
+        id: 'htv-efail-ejector',
+        equipmentId: 'hybridhtv',
+        name: 'Zone 2 · 전기 불량(E-Fail) 사전 필터 & 직결 배출 빈',
+        englishName: 'Zone 2 Electrical-Fail Pre-Filter & Direct Reject Ejector',
+        category: 'Zone 2 · E-Fail 선별',
+        description:
+          '512P 전기 테스트 직후 불량 판정(E-Fail) 패키지를 AVI 진입 전 전면 전용 리젝트 빈으로 즉시 배출하고, 전기 양품(E-Good)만 후단 에어락·광학 존으로 전달합니다.',
+        specs: { '필터링 비율': '평균 3.5% E-Fail 사전 배제', '효과': 'AVI 불필요 검사 100% 제거 · 처리량 극대화', '배출': '전면 전용 ESD 리젝트 빈 직결 드롭' },
+        sensors: ['E-Fail 드롭 카운트 광센서', '리젝트 빈 만재 센서'],
+        cameraOffset: [-0.25, 1.65, 2.85],
+        cameraTarget: [-0.18, 0.92, 0.25],
+      },
+      {
+        id: 'htv-airlock-bypass',
+        equipmentId: 'hybridhtv',
+        name: 'Zone 3 · -70°C 노점 제습 에어락 · 12-Tray 스마트 버퍼 · 바이패스',
+        englishName: 'Zone 3 -70°C Dew-Point Airlock, 12-Tray Smart Buffer & Bypass',
+        category: 'Zone 3 · 제습/바이패스',
+        description:
+          '-40°C 저온 테스트 완료 칩을 초건조 N₂ 에어커튼으로 결로 없이 상온(23°C) 복원하며, AVI PM 시 12-Tray 수직 스마트 버퍼 및 전면 바이패스 언로더로 핸들러 무정지 가동을 보장합니다.',
+        specs: { '노점 제어': '-70°C 초건조 N₂ 에어커튼 (결로 마진 +28°C)', '버퍼 용량': '12-Tray 수직 스마트 버퍼 (약 4분 흡수)', '바이패스': 'AVI PM 중 핸들러 100% 단독 가동' },
+        sensors: ['이슬점/습도 센서', 'IR 비접촉 칩 표면 온도계', '버퍼 재고 센서'],
+        cameraOffset: [0.52, 1.8, 2.75],
+        cameraTarget: [0.42, 1.02, 0.0],
+      },
+      {
+        id: 'htv-granite-isolator',
+        equipmentId: 'hybridhtv',
+        name: 'Zone 4 · 1.5Hz 4점 에어스프링 독립 석정반 제진 베이스',
+        englishName: 'Zone 4 1.5Hz Pneumatic Air-Spring Granite Optical Isolator',
+        category: 'Zone 4 · 무진동 정반',
+        description:
+          'X=+0.62..+0.66m 물리 단절 갭 너머에 독립 설치된 흑색 석정반과 4점 1.5Hz 능동 공압 에어스프링으로 55kN 핸들러 프레스 충격을 -45dB 감쇠해 0.65μm 광학 반복도를 보장합니다.',
+        specs: { '고유 진동수': '1.5Hz Active Pneumatic Air-Spring × 4', '진동 감쇠': '-45dB (55kN 충격 99% 차단)', '광학 드리프트': '0.65μm (허용 기준 ≤ 2.0μm)' },
+        sensors: ['4점 에어스프링 레벨 센서', '석정반 3축 미세 진동계'],
+        cameraOffset: [1.55, 1.15, 2.85],
+        cameraTarget: [1.42, 0.52, 0.0],
+      },
+      {
+        id: 'htv-dual-lane-optics',
+        equipmentId: 'hybridhtv',
+        name: 'Zone 4 · 듀얼 레인 병렬 32k UPH 6면 HEXA 광학 스테이지',
+        englishName: 'Zone 4 Dual-Lane Parallel 32k UPH 6-Side HEXA Optical Stage',
+        category: 'Zone 4 · 듀얼 6면 광학',
+        description:
+          'Lane A(Z=-0.22)와 Lane B(Z=+0.22) 2개의 병렬 6면 HEXA 광학 모듈(Top 듀얼 무아레 + 4-Side 프리즘 + Bottom 3D 솔더볼)이 32,000 UPH로 512P 핸들러와 1:1 무대기 동기화됩니다.',
+        specs: { '듀얼 레인': 'Lane A + Lane B 병렬 32,000 UPH (단일 레인 전환 비교 가능)', '커버리지': '6면 100% (Top 3D + 4-Side + Bottom 3D 볼)', '정밀도': '1μm급 반복도 · 딥러닝 실시간 추론' },
+        sensors: ['듀얼 Top 3D 무아레', '8방향 측면 카메라', '듀얼 Bottom 3D 볼 센서'],
+        cameraOffset: [1.95, 1.95, 2.95],
+        cameraTarget: [1.42, 1.02, 0.0],
+      },
+      {
+        id: 'htv-closed-loop-flow',
+        equipmentId: 'hybridhtv',
+        name: '연속 이송 트랙 & 상부 Closed-Loop 소켓 역추적 피드백 아크',
+        englishName: 'Continuous Transfer Rail & Overhead Closed-Loop Telemetry Arc',
+        category: 'Closed-Loop / 물류',
+        description:
+          'E-Fail 사전 배출 → 제습 에어락 → 듀얼 레인 6면 검사로 이어지는 Y=0.92m 연속 트랙과, 외관 불량 검출 시 AVI Edge AI에서 원인 핸들러 소켓으로 실시간 차단 명령을 전송하는 상부 텔레메트리 피드백 경로입니다.',
+        specs: { '이송 높이': 'Y = 0.92m 연속 리니어 트랙 (Lane A/B 분기)', '피드백 지연': '불량 검출 → 원인 소켓 자동 마스킹 < 5초', '추적 단위': '패키지 ID ↔ 소켓 번호(1~512) 1:1 매핑' },
+        sensors: ['캐리어 RFID 리더', '실시간 Closed-Loop 고속 이더캣 링크'],
+        cameraOffset: [0.25, 2.45, 4.85],
+        cameraTarget: [0.05, 1.25, 0.0],
+      },
+      {
+        id: 'htv-outfeed-sorter',
+        equipmentId: 'hybridhtv',
+        name: 'Zone 4 · 듀얼 레인 3-Bin JEDEC 출하 소터 & Closed-Loop Edge GPU 랙',
+        englishName: 'Zone 4 Dual-Lane 3-Bin JEDEC Sorter & Edge AI GPU Rack',
+        category: 'Zone 4 · 출하 / Edge AI',
+        description:
+          '전기 BIN과 6면 딥러닝 판정을 결합해 GOOD / REWORK / REJECT JEDEC 트레이로 최종 출하 분류하며, 하부 Edge AI 서버가 소켓 기인 불량 패턴을 실시간 분석·역추적합니다.',
+        specs: { '출하 분류': 'GOOD / REWORK / REJECT 3-Bin 자동 스태커', 'Edge AI': '듀얼 GPU 실시간 결함 분류 + 소켓 상관 분석 엔진', 'OHT 연동': 'SEMI E84 자동 반출 포트' },
+        sensors: ['빈별 만재 광센서', 'Edge GPU 온도·추론 지연 모니터'],
+        cameraOffset: [2.75, 1.48, 2.65],
+        cameraTarget: [2.06, 0.95, 0.0],
       },
     ],
   },

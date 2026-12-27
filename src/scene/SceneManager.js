@@ -182,6 +182,11 @@ export class SceneManager {
       cam.right = 9.5;
       cam.top = 6.5;
       cam.bottom = -6.5;
+    } else if (layoutMode === 'hybridhtv') {
+      cam.left = -6.0;
+      cam.right = 6.0;
+      cam.top = 4.8;
+      cam.bottom = -4.8;
     } else if (layoutMode === 'allinone') {
       cam.left = -5.5;
       cam.right = 5.5;
@@ -324,6 +329,25 @@ export class SceneManager {
     aioGlow.position.y = 0.004;
     this.allInOneBayGroup.add(aioGlow);
     floorGroup.add(this.allInOneBayGroup);
+
+    this.hybridHtvBayGroup = new THREE.Group();
+    this.hybridHtvBayGroup.visible = false;
+    // Left Handler + Pre-Filter perimeter (rose-amber) & Right Decoupled Dual-Lane AVI bay (cyan)
+    this.hybridHtvBayGroup.add(this._createBayPerimeter(-0.98, 3.05, 2.55, 0xf43f5e));
+    this.hybridHtvBayGroup.add(this._createBayPerimeter(1.56, 1.88, 2.55, 0x22d3ee));
+    // Floor 40mm seismic & de-condensation break strip at X = +0.64
+    const htvIsoStrip = new THREE.Mesh(
+      new THREE.PlaneGeometry(0.14, 2.55),
+      new THREE.MeshBasicMaterial({ color: 0xfacc15, transparent: true, opacity: 0.32 })
+    );
+    htvIsoStrip.rotation.x = -Math.PI / 2;
+    htvIsoStrip.position.set(0.64, 0.005, 0);
+    this.hybridHtvBayGroup.add(htvIsoStrip);
+    const htvGlow = new THREE.Mesh(new THREE.PlaneGeometry(10.0, 5.4), glowMat);
+    htvGlow.rotation.x = -Math.PI / 2;
+    htvGlow.position.y = 0.004;
+    this.hybridHtvBayGroup.add(htvGlow);
+    floorGroup.add(this.hybridHtvBayGroup);
 
     this.lineBayGroup = new THREE.Group();
     this.lineBayGroup.visible = false;
@@ -563,10 +587,10 @@ export class SceneManager {
   }
 
   /**
-   * Switches active view: 'dm1600ch' | 'dm1900n' | 'sq340hx' | 'line' | 'allinone'
+   * Switches active view: 'dm1600ch' | 'dm1900n' | 'sq340hx' | 'line' | 'allinone' | 'hybridhtv'
    */
   setActiveEquipment(equipmentId, { animateCamera = true } = {}) {
-    if (!['dm1600ch', 'dm1900n', 'sq340hx', 'line', 'allinone'].includes(equipmentId)) return;
+    if (!['dm1600ch', 'dm1900n', 'sq340hx', 'line', 'allinone', 'hybridhtv'].includes(equipmentId)) return;
     this.activeEquipment = equipmentId;
     this.clearSelection(true);
     this._syncLayout(animateCamera);
@@ -606,11 +630,15 @@ export class SceneManager {
     }
 
     const isAllInOne = this.activeEquipment === 'allinone';
-    this.singleBayGroup.visible = !isLine && !isAllInOne;
+    const isHybridHtv = this.activeEquipment === 'hybridhtv';
+    this.singleBayGroup.visible = !isLine && !isAllInOne && !isHybridHtv;
     this.allInOneBayGroup.visible = isAllInOne;
+    this.hybridHtvBayGroup.visible = isHybridHtv;
     this.lineBayGroup.visible = isLine;
     this.lineFlowGroup.visible = isLine;
-    this._configureShadowBounds(isLine ? 'line' : isAllInOne ? 'allinone' : 'single');
+    this._configureShadowBounds(
+      isLine ? 'line' : isHybridHtv ? 'hybridhtv' : isAllInOne ? 'allinone' : 'single'
+    );
 
     if (animateCamera) {
       this.resetCamera(0.85);

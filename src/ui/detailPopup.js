@@ -1,7 +1,7 @@
 /**
  * Right-Side Subsystem Inspector & Linked Handler Card Rendering Helpers
  * for the Semiconductor Backend Test & AVI 3D Simulator
- * (including Project TRINITY-X1 3-in-1 / HYBRID-HTV 2-in-1 Inspector).
+ * (DM1600CH · DM1900N · iPIS-SQ340HX · 3-Stage Line · TRINITY-X1 · HYBRID-HTV).
  */
 
 function escapeHtml(str) {
@@ -75,6 +75,45 @@ function buildAllInOneBannerCardHTML(allinoneState = {}) {
 }
 
 /**
+ * Renders a live Closed-Loop & Proposal CTA card for HYBRID-HTV flagship mode.
+ */
+function buildHybridHtvBannerCardHTML(htvState = {}) {
+  const masked = Array.isArray(htvState.maskedSites) ? htvState.maskedSites : [];
+  const laneLabel = htvState.dualLaneAvi !== false ? 'Dual-Lane 32k UPH' : 'Single-Lane 20k';
+  const bypass = Boolean(htvState.aviBypassMode);
+  const oee = Number(htvState.systemOeePct ?? 93.8).toFixed(1);
+  const recentChips = masked
+    .slice(-4)
+    .reverse()
+    .map(
+      (m) =>
+        `<span class="masked-site-chip" title="${escapeHtml(m.defectType)} · ${m.responseSec}s 차단">Site #${m.siteId}</span>`
+    )
+    .join('');
+
+  return `
+    <div class="htv-inspector-banner ${bypass ? 'is-bypass' : ''}">
+      <div class="hib-top">
+        <span class="hib-mode">🔥 ${escapeHtml(laneLabel)}</span>
+        <strong class="hib-oee">OEE ${oee}%</strong>
+      </div>
+      <div class="hib-stats">
+        <span>차단 소켓 <strong>${masked.length}개</strong></span>
+        <span>방어 칩 <strong class="val-good">${Number(htvState.savedChipsTotal ?? 0).toLocaleString('ko-KR')}</strong></span>
+      </div>
+      ${
+        recentChips
+          ? `<div class="hib-masked-list">${recentChips}</div>`
+          : `<div class="hib-clean-note">512P 전체 소켓 정상 · 하단 [⚡ 소켓 불량 주입]으로 Closed-Loop 테스트</div>`
+      }
+      <button type="button" class="hib-proposal-btn" data-open-modal="htv-proposal">
+        📋 HYBRID-HTV 기획 · 5대 특허 · ROI
+      </button>
+    </div>
+  `;
+}
+
+/**
  * Renders the currently selected 3D module detail view OR active equipment summary.
  */
 export function buildInspectorDetailHTML({
@@ -83,13 +122,19 @@ export function buildInspectorDetailHTML({
   equipmentSpecs,
   lineBurnInType = 'dm1600ch',
   allinoneState = null,
+  hybridHtvState = null,
 }) {
   const isLine = activeEquipment === 'line';
   const isAllInOne = activeEquipment === 'allinone';
+  const isHtv = activeEquipment === 'hybridhtv';
   const parts = [];
 
   if (isAllInOne && allinoneState) {
     parts.push(buildAllInOneBannerCardHTML(allinoneState));
+  }
+
+  if (isHtv && hybridHtvState) {
+    parts.push(buildHybridHtvBannerCardHTML(hybridHtvState));
   }
 
   if (isLine) {
@@ -236,7 +281,7 @@ export function buildInspectorDetailHTML({
 
 /**
  * Renders the quick-click list of all clickable subsystems for the active machine
- * (or grouped by zone for 'line' and 'allinone').
+ * (grouped cleanly by zones for 'line', 'allinone', and 'hybridhtv').
  */
 export function buildSubsystemListHTML({
   activeEquipment,
@@ -292,6 +337,29 @@ export function buildSubsystemListHTML({
         label: 'Zone D · 분리 석정반 6면 AVI',
         accent: '#22d3ee',
         modules: pick(['trinity-granite-base', 'trinity-avi-optics', 'trinity-sorter-ai']),
+      }
+    );
+  } else if (activeEquipment === 'hybridhtv') {
+    const htvSpec = equipmentSpecs.hybridhtv;
+    const mods = htvSpec?.modules || [];
+    const byId = new Map(mods.map((m) => [m.id, m]));
+    const pick = (ids) => ids.map((id) => byId.get(id)).filter(Boolean);
+
+    groups.push(
+      {
+        label: 'Zone 1–2 · 512P 핸들러 & E-Fail 배제',
+        accent: '#f97316',
+        modules: pick(['htv-handler-core', 'htv-efail-ejector', 'htv-enclosure']),
+      },
+      {
+        label: 'Zone 3 · 제습 에어락 & 바이패스 · Closed-Loop',
+        accent: '#facc15',
+        modules: pick(['htv-airlock-bypass', 'htv-closed-loop-flow']),
+      },
+      {
+        label: 'Zone 4 · 분리 석정반 32k 듀얼 AVI',
+        accent: '#22d3ee',
+        modules: pick(['htv-granite-isolator', 'htv-dual-lane-optics', 'htv-outfeed-sorter']),
       }
     );
   } else {

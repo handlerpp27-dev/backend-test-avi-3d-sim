@@ -14,6 +14,9 @@ import {
   ALLINONE_BURNIN_PRESETS,
   ALLINONE_PRODUCT_VERDICTS,
   ALLINONE_RD_ROADMAP,
+  HTV_ARCHITECTURE_PILLARS,
+  HTV_PATENT_CLAIMS,
+  HTV_ROI_MODEL,
   getModuleMetadata,
 } from './data/equipmentSpecs.js';
 import { buildDM1600CH } from './models/dm1600ch/index.js';
@@ -21,9 +24,16 @@ import { buildDM1900N } from './models/dm1900n/index.js';
 import { buildSQ340HX } from './models/sq340hx/index.js';
 import { buildHandlerLink } from './models/handlerLink/index.js';
 import { buildAllInOne } from './models/allinone/index.js';
+import { buildHybridHTV } from './models/hybridhtv/index.js';
 import { UIManager } from './ui/UIManager.js';
 
 const BURN_IN_PHASES = ['LOAD', 'RAMP', 'SOAK', 'STRESS', 'COOLDOWN', 'UNLOAD'];
+const HTV_SOCKET_DEFECTS = [
+  '솔더볼 눌림 (Ball Indent)',
+  '패키지 코너 치핑 (Corner Chip)',
+  '컨택 핀 스크래치 (Pin Scratch)',
+  '측면 미세 크랙 (Side Micro-Crack)',
+];
 
 /**
  * Creates the shared reactive simulation state driving Burn-In physics,
@@ -123,7 +133,157 @@ function createInitialSimState() {
       verdictTier: 'conditional', // 'go' | 'conditional' | 'nogo'
       verdictReason: '단시간 번인(30분)으로 실효 12,288 UPH 및 광학 절연(1.2μm) 달성. 표준 양산 DRAM은 HYBRID-HTV 권장.',
     },
+
+    hybridhtv: {
+      // Interactive controls
+      handlerTempC: -40, // -40 | 25 | 85 | 125 (default -40°C cryo de-condensation showcase)
+      dualLaneAvi: true, // true -> 32,000 UPH | false -> Single-Lane 20,000 UPH
+      closedLoopEnabled: true,
+      aviBypassMode: false, // true -> AVI PM pause, Handler diverts to 12-Tray Smart Buffer & Bypass Unloader
+      airlockDryCurtain: true,
+      efailRatePct: 3.5,
+      roiLineCount: 5, // 1 .. 20 lines
+
+      // Live dynamic state & computed metrics
+      cyclePhase: 0.0,
+      effectiveUph: 32000,
+      handlerCapUph: 32000,
+      aviCapUph: 32000,
+      systemOeePct: 93.8,
+      dewPointMarginC: 38.0,
+      condensationRisk: 'SAFE', // 'SAFE' | 'RISK'
+      opticalDriftUm: 0.65,
+      bufferTrayCount: 2,
+      maskedSites: [], // Array<{ siteId, tileIndex, defectType, maskedAtSec, responseSec }>
+      activeFeedbackPulse: null, // { active, progress, siteId, tileIndex, defectType } | null
+      lastAlertText: '[CLOSED-LOOP 대기] 512P 전체 소켓 정상 · -40°C 제습 에어락 정상 가동 중',
+      savedChipsTotal: 0,
+      eFailFilteredCount: 182,
+      goodSortedCount: 5040,
+      roiMetrics: {
+        capexStandaloneKrwB: 160.0,
+        capexHtvKrwB: 132.5,
+        capexSavingKrwB: 27.5,
+        annualSavingsKrwB: 37.5,
+        threeYearNetSavingsKrwB: 140.0,
+        paybackMonths: 18.4,
+        floorSavedM2: 33.2,
+        annualScrapSavedChips: 330000,
+        capexStandaloneUsdM: 11.85,
+        capexHtvUsdM: 9.81,
+        threeYearNetSavingsUsdM: 10.37,
+      },
+    },
   };
+}
+
+/**
+ * Recomputes HYBRID-HTV operating metrics (UPH, OEE, Dew-Point Condensation Margin,
+ * Optical Drift) and 3-Year ROI Financial Model (KRW 억원 & USD $M) in real time.
+ */
+export function computeHybridHtvMetrics(htv) {
+  const temp = Number(htv.handlerTempC ?? -40);
+  const dualLane = Boolean(htv.dualLaneAvi);
+  const closedLoop = Boolean(htv.closedLoopEnabled);
+  const bypass = Boolean(htv.aviBypassMode);
+  const dryCurtain = Boolean(htv.airlockDryCurtain);
+  const lines = Math.min(20, Math.max(1, Math.round(Number(htv.roiLineCount) || 5)));
+
+  // Active site ratio (each masked site out of 512 reduces parallel yield slightly, ~0.2% per site)
+  const maskedCount = Array.isArray(htv.maskedSites) ? htv.maskedSites.length : 0;
+  const activeSiteRatio = Math.max(0.85, (512 - maskedCount) / 512);
+
+  // Dew-Point Margin & Condensation Risk (synced with docs/hybrid-htv-proposal-and-patents.md)
+  // Dry -70°C N2 Airlock at -40°C -> +38.0°C SAFE; OFF -> -22.4°C RISK & 4.80 μm FAIL
+  let dewPointMarginC = 38.0;
+  if (temp < 10) {
+    dewPointMarginC = dryCurtain ? 38.0 : -22.4;
+  } else if (temp > 60) {
+    dewPointMarginC = dryCurtain ? 36.0 : 12.0;
+  } else {
+    dewPointMarginC = dryCurtain ? 35.0 : 18.0;
+  }
+  const condensationRisk = dewPointMarginC < 5.0 ? 'RISK' : 'SAFE';
+
+  // Optical Drift (μm, spec <= 2.0 μm)
+  const opticalDriftUm = dryCurtain ? 0.65 : temp < 10 || temp > 60 ? 4.8 : 1.25;
+
+  // Effective UPH & OEE
+  const handlerCapUph = Math.round(32000 * activeSiteRatio);
+  const aviCapUph = bypass ? 0 : dualLane ? 32000 : 20000;
+
+  let effectiveUph;
+  if (bypass) {
+    // Handler preserves 100% throughput via 12-Tray Smart Buffer & Bypass Unloader!
+    effectiveUph = handlerCapUph;
+  } else {
+    const condensationPenalty = condensationRisk === 'RISK' ? 0.68 : 1.0;
+    effectiveUph = Math.round(Math.min(handlerCapUph, aviCapUph) * condensationPenalty);
+  }
+
+  let baseOee = 93.8; // Smart buffer + Bypass recovers series OEE 90.2% -> 93.8%
+  if (bypass) {
+    baseOee = 90.2; // Handler protected during AVI PM
+  } else {
+    if (!dualLane) baseOee *= 20000 / 32000; // Single-lane 20k AVI causes 37.5% Handler wait
+    if (condensationRisk === 'RISK') baseOee *= 0.72;
+    if (!closedLoop) baseOee -= 4.2;
+  }
+  const systemOeePct = Math.round(Math.max(25, Math.min(95, baseOee * activeSiteRatio)) * 10) / 10;
+
+  // 3-Year ROI Financial Model (synced 100% with docs/hybrid-htv-proposal-and-patents.md, ₩13.5억 = $1.0M)
+  const m = HTV_ROI_MODEL;
+  const capexStandaloneKrwB = Math.round(m.standaloneCapexPerLineKrwB * lines * 10) / 10;
+  const capexHtvKrwB = Math.round(m.htvCapexPerLineKrwB * lines * 10) / 10;
+  const capexSavingKrwB = Math.round((capexStandaloneKrwB - capexHtvKrwB) * 10) / 10;
+
+  const scrapMult = closedLoop ? 1.0 : 0.25;
+  const annualSavePerLine =
+    m.annualClosedLoopScrapSavePerLineKrwB * scrapMult +
+    m.annualHandlingScrapSavePerLineKrwB +
+    m.annualCleanroomSpaceSavePerLineKrwB +
+    m.annualLaborOhtSavePerLineKrwB;
+
+  const annualSavingsKrwB = Math.round(annualSavePerLine * lines * 10) / 10;
+  const threeYearNetSavingsKrwB = Math.round((capexSavingKrwB + annualSavingsKrwB * 3) * 10) / 10;
+
+  // Incremental integration module payback (18.4 mo @ 5L, scales with fleet volume discount: ~16.9 mo @ 10L, ~15.8 mo @ 20L)
+  const volumeScale = lines <= 5 ? 1.0 : Math.max(0.858, 1.0 - ((lines - 5) / 15) * 0.142);
+  const incrementalTotalKrwB = m.incrementalModuleCostPerLineKrwB * lines * volumeScale;
+  const paybackMonths =
+    annualSavingsKrwB > 0
+      ? Math.round((incrementalTotalKrwB / annualSavingsKrwB) * 12 * 10) / 10
+      : 99.9;
+
+  const floorSavedM2 = Math.round(m.floorSavedPerLineM2 * lines * 10) / 10;
+  const closedLoopChips = Math.round(48000 * scrapMult * lines);
+  const annualScrapSavedChips = closedLoopChips + 18000 * lines;
+
+  const krwBToUsdM = (krwB) => Math.round(((krwB * 100) / m.fxKrwPerUsd) * 100) / 100;
+
+  htv.roiLineCount = lines;
+  htv.handlerCapUph = handlerCapUph;
+  htv.aviCapUph = aviCapUph;
+  htv.effectiveUph = effectiveUph;
+  htv.systemOeePct = systemOeePct;
+  htv.dewPointMarginC = dewPointMarginC;
+  htv.condensationRisk = condensationRisk;
+  htv.opticalDriftUm = opticalDriftUm;
+  htv.roiMetrics = {
+    capexStandaloneKrwB,
+    capexHtvKrwB,
+    capexSavingKrwB,
+    annualSavingsKrwB,
+    threeYearNetSavingsKrwB,
+    paybackMonths,
+    floorSavedM2,
+    annualScrapSavedChips,
+    capexStandaloneUsdM: krwBToUsdM(capexStandaloneKrwB),
+    capexHtvUsdM: krwBToUsdM(capexHtvKrwB),
+    threeYearNetSavingsUsdM: krwBToUsdM(threeYearNetSavingsKrwB),
+  };
+
+  return htv;
 }
 
 /**
@@ -316,11 +476,17 @@ function createSimulationEngine(simState) {
 
   recalcLineBottleneck();
   computeAllInOneFeasibility(simState.allinone);
+  computeHybridHtvMetrics(simState.hybridhtv);
+
+  let htvChipAccum = 0;
 
   return {
     recalcLineBottleneck,
     recalcAllInOne() {
       return computeAllInOneFeasibility(simState.allinone);
+    },
+    recalcHybridHtv() {
+      return computeHybridHtvMetrics(simState.hybridhtv);
     },
     step(dt) {
       if (!simState.playing) return;
@@ -465,6 +631,40 @@ function createSimulationEngine(simState) {
       const aio = simState.allinone;
       const flowSpeedScale = Math.max(0.18, Math.min(1.35, aio.systemUph / 18000));
       aio.cyclePhase = (aio.cyclePhase + effDt * 0.24 * flowSpeedScale) % 1.0;
+
+      // -----------------------------------------------------------------------
+      // 5. HYBRID-HTV Continuous Flow, Buffer & Closed-Loop Telemetry Pulse
+      // -----------------------------------------------------------------------
+      const htv = simState.hybridhtv;
+      const htvSpeed = Math.max(0.25, Math.min(1.5, htv.effectiveUph / 24000));
+      htv.cyclePhase = (htv.cyclePhase + effDt * 0.32 * htvSpeed) % 1.0;
+
+      // Smart Buffer tray occupancy rises smoothly in AVI Bypass mode and drains in normal mode
+      if (htv.aviBypassMode) {
+        htv.bufferTrayCount = Math.min(12, Math.round(htv.bufferTrayCount + effDt * 1.4));
+      } else if (htv.bufferTrayCount > 2) {
+        htv.bufferTrayCount = Math.max(2, Math.round(htv.bufferTrayCount - effDt * 1.2));
+      }
+
+      // Live E-Fail Pre-Filter & Good Outfeed counters
+      htvChipAccum += effDt * (htv.effectiveUph / 3600);
+      if (htvChipAccum >= 1) {
+        const processed = Math.floor(htvChipAccum);
+        htvChipAccum -= processed;
+        const eFailProb = (htv.efailRatePct || 3.5) / 100;
+        const eFails = Math.random() < eFailProb * processed ? Math.max(1, Math.round(processed * eFailProb)) : 0;
+        htv.eFailFilteredCount += eFails;
+        htv.goodSortedCount += Math.max(0, processed - eFails);
+      }
+
+      // Advance active overhead Closed-Loop feedback pulse arc (0 -> 1 over ~1.4s)
+      if (htv.activeFeedbackPulse && htv.activeFeedbackPulse.active) {
+        htv.activeFeedbackPulse.progress += dt * Math.max(0.65, Math.min(2.5, simState.speed * 0.72));
+        if (htv.activeFeedbackPulse.progress >= 1.0) {
+          htv.activeFeedbackPulse.progress = 1.0;
+          htv.activeFeedbackPulse.active = false;
+        }
+      }
     },
   };
 }
@@ -510,6 +710,9 @@ function bootstrap() {
     ALLINONE_BURNIN_PRESETS,
     ALLINONE_PRODUCT_VERDICTS,
     ALLINONE_RD_ROADMAP,
+    HTV_ARCHITECTURE_PILLARS,
+    HTV_PATENT_CLAIMS,
+    HTV_ROI_MODEL,
     getModuleMetadata,
     // Also expose top-level equipment entries for convenient direct key access (`equipmentSpecs.dm1600ch`)
     ...EQUIPMENT_SPECS,
@@ -541,13 +744,14 @@ function bootstrap() {
     },
   });
 
-  // Build & register all 5 equipment models
+  // Build & register all 6 equipment models
   const models = [
     buildDM1600CH(shared),
     buildDM1900N(shared),
     buildSQ340HX(shared),
     buildHandlerLink(shared),
     buildAllInOne(shared),
+    buildHybridHTV(shared),
   ];
 
   for (const model of models) {
@@ -559,7 +763,7 @@ function bootstrap() {
   // Callbacks contract passed to UIManager
   const callbacks = {
     setEquipment(id) {
-      if (!['dm1600ch', 'dm1900n', 'sq340hx', 'line', 'allinone'].includes(id)) return;
+      if (!['dm1600ch', 'dm1900n', 'sq340hx', 'line', 'allinone', 'hybridhtv'].includes(id)) return;
       simState.activeEquipment = id;
       simState.selectedModuleId = null;
       simState.selectedEquipmentId = null;
@@ -694,6 +898,109 @@ function bootstrap() {
       engine.recalcAllInOne();
       uiManager?.sync?.(simState);
     },
+    // Phase 3: HYBRID-HTV Flagship Callbacks
+    setHtvTemp(tempC) {
+      const num = Number(tempC);
+      if (!Number.isFinite(num)) return;
+      simState.hybridhtv.handlerTempC = Math.min(125, Math.max(-40, Math.round(num)));
+      engine.recalcHybridHtv();
+      uiManager?.sync?.(simState);
+    },
+    toggleHtvDualLane(forcedVal) {
+      simState.hybridhtv.dualLaneAvi =
+        typeof forcedVal === 'boolean' ? forcedVal : !simState.hybridhtv.dualLaneAvi;
+      engine.recalcHybridHtv();
+      uiManager?.sync?.(simState);
+    },
+    toggleHtvClosedLoop(forcedVal) {
+      simState.hybridhtv.closedLoopEnabled =
+        typeof forcedVal === 'boolean' ? forcedVal : !simState.hybridhtv.closedLoopEnabled;
+      engine.recalcHybridHtv();
+      uiManager?.sync?.(simState);
+    },
+    toggleHtvBypass(forcedVal) {
+      simState.hybridhtv.aviBypassMode =
+        typeof forcedVal === 'boolean' ? forcedVal : !simState.hybridhtv.aviBypassMode;
+      if (simState.hybridhtv.aviBypassMode) {
+        simState.hybridhtv.lastAlertText =
+          '[AVI 바이패스 활성] AVI PM 점검 중 — 12-Tray 스마트 버퍼 & 전면 바이패스로 핸들러 무정지 가동';
+      } else {
+        simState.hybridhtv.lastAlertText =
+          '[인라인 복귀] 듀얼 레인 6면 HEXA AVI 정상 복귀 · 32k UPH 동기화';
+      }
+      engine.recalcHybridHtv();
+      uiManager?.sync?.(simState);
+    },
+    toggleHtvDryCurtain(forcedVal) {
+      simState.hybridhtv.airlockDryCurtain =
+        typeof forcedVal === 'boolean' ? forcedVal : !simState.hybridhtv.airlockDryCurtain;
+      engine.recalcHybridHtv();
+      if (simState.hybridhtv.condensationRisk === 'RISK') {
+        simState.hybridhtv.lastAlertText =
+          `[결로 경고] ${simState.hybridhtv.handlerTempC}°C 저온 구간 제습 에어커튼 OFF — 결로 마진 ${simState.hybridhtv.dewPointMarginC}°C (광학 결로 위험!)`;
+      } else {
+        simState.hybridhtv.lastAlertText =
+          `[제습 에어락 정상] -70°C 노점 N₂ 커튼 가동 — 결로 마진 +${simState.hybridhtv.dewPointMarginC}°C (SAFE)`;
+      }
+      uiManager?.sync?.(simState);
+    },
+    injectHtvSocketDefect() {
+      const htv = simState.hybridhtv;
+      const usedTiles = new Set(htv.maskedSites.map((s) => s.tileIndex));
+      let tileIndex = Math.floor(Math.random() * 128);
+      for (let tries = 0; tries < 128 && usedTiles.has(tileIndex); tries++) {
+        tileIndex = (tileIndex + 11) % 128;
+      }
+      const siteId = tileIndex * 4 + 1 + (Math.floor(Math.random() * 4));
+      const defectType = HTV_SOCKET_DEFECTS[htv.maskedSites.length % HTV_SOCKET_DEFECTS.length];
+      const responseSec = Math.round((3.4 + Math.random() * 1.3) * 10) / 10;
+
+      htv.activeFeedbackPulse = {
+        active: true,
+        progress: 0.0,
+        siteId,
+        tileIndex,
+        defectType,
+      };
+
+      if (htv.closedLoopEnabled) {
+        if (htv.maskedSites.length < 12) {
+          htv.maskedSites = [
+            ...htv.maskedSites,
+            {
+              siteId,
+              tileIndex,
+              defectType,
+              maskedAtSec: Math.round(simState.simTimeSec * 10) / 10,
+              responseSec,
+            },
+          ];
+        }
+        const defended = 240;
+        htv.savedChipsTotal += defended;
+        htv.lastAlertText = `[CLOSED-LOOP] Site #${siteId} ${defectType} 3연속 검출 → ${responseSec}초 만에 자동 차단 · ${defended}칩 방어`;
+      } else {
+        htv.lastAlertText = `[OPEN-LOOP 경고] Site #${siteId} ${defectType} 연속 검출! (Closed-Loop OFF 상태 — 수동 정지 전까지 불량 유출)`;
+      }
+
+      engine.recalcHybridHtv();
+      uiManager?.sync?.(simState);
+    },
+    resetHtvSockets() {
+      const htv = simState.hybridhtv;
+      htv.maskedSites = [];
+      htv.activeFeedbackPulse = null;
+      htv.lastAlertText = '[소켓 세정 완료] 512P 전체 소켓 자동 세정 및 마스킹 해제 — 정상 가동 복귀';
+      engine.recalcHybridHtv();
+      uiManager?.sync?.(simState);
+    },
+    setHtvRoiLines(n) {
+      const num = Number(n);
+      if (!Number.isFinite(num)) return;
+      simState.hybridhtv.roiLineCount = Math.min(20, Math.max(1, Math.round(num)));
+      engine.recalcHybridHtv();
+      uiManager?.sync?.(simState);
+    },
   };
 
   uiManager = new UIManager({
@@ -724,6 +1031,8 @@ function bootstrap() {
       callbacks.setEquipment('line');
     } else if (e.key === '5') {
       callbacks.setEquipment('allinone');
+    } else if (e.key === '6') {
+      callbacks.setEquipment('hybridhtv');
     } else if (e.key === 'r' || e.key === 'R') {
       callbacks.resetCamera();
     } else if (e.key === 'v' || e.key === 'V') {

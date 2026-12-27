@@ -1,8 +1,9 @@
 /**
- * Engineering Reference Modals & Interactive Feasibility Studio
+ * Engineering Reference Modals & Interactive Studios
  * for the Semiconductor Backend Test & AVI 3D Simulator:
  *  1) 후공정 3설비(+핸들러) 사양 비교표 모달 (compare)
  *  2) 3공정 통합 심층 검토 — Engineering Feasibility Studio (integration)
+ *  3) HYBRID-HTV (Handler + 6-Side AVI) 기획 · 5대 특허 · 3년 ROI 스튜디오 (htv-proposal)
  */
 
 import {
@@ -12,6 +13,9 @@ import {
   ALLINONE_BURNIN_PRESETS,
   ALLINONE_PRODUCT_VERDICTS,
   ALLINONE_RD_ROADMAP,
+  HTV_ARCHITECTURE_PILLARS,
+  HTV_PATENT_CLAIMS,
+  HTV_ROI_MODEL,
 } from '../data/equipmentSpecs.js';
 
 function escapeHtml(str) {
@@ -24,6 +28,16 @@ function escapeHtml(str) {
 
 function formatInt(n) {
   return Math.max(0, Math.round(Number(n) || 0)).toLocaleString('ko-KR');
+}
+
+function formatKrwB(val) {
+  const n = Number(val) || 0;
+  return `₩${n.toFixed(1)}억`;
+}
+
+function formatUsdM(val) {
+  const n = Number(val) || 0;
+  return `$${n.toFixed(2)}M`;
 }
 
 const FOUR_PHYSICAL_WALLS = [
@@ -57,7 +71,7 @@ const FOUR_PHYSICAL_WALLS = [
     severity: 'HIGH',
     formula: 'A_series = 0.98 × 0.94 × 0.96 = 88.4%',
     detailKo:
-      '3개 공정을 무버퍼 직렬 결합하면 어느 한 곳의 잼·소켓 세정이 전체 라인을 멈추게 합니다. 양산 메모리에서는 Burn-In을 외부 OHT 팜으로 분리한 HYBRID-HTV(2-in-1)가 OEE ~89%·CoT 86으로 최우위입니다.',
+      '3개 공정을 무버퍼 직렬 결합하면 어느 한 곳의 잼·소켓 세정이 전체 라인을 멈추게 합니다. 양산 메모리에서는 Burn-In을 외부 OHT 팜으로 분리한 HYBRID-HTV(2-in-1)가 OEE ~93.8%·CoT 86으로 최우위입니다.',
   },
 ];
 
@@ -125,7 +139,7 @@ const BENCHMARK_SCENARIOS = [
 ];
 
 /**
- * Builds the HTML for the "후공정 3설비(+핸들러) 사양 비교표" modal.
+ * 1) Builds the HTML for the "후공정 3설비(+핸들러) 사양 비교표" modal.
  */
 export function buildComparisonModalHTML(comparisonData = EQUIPMENT_COMPARISON_TABLE) {
   const table = comparisonData?.columns ? comparisonData : EQUIPMENT_COMPARISON_TABLE;
@@ -173,11 +187,14 @@ export function buildComparisonModalHTML(comparisonData = EQUIPMENT_COMPARISON_T
         <h2>후공정 3설비(+파이널 핸들러) 사양 비교표</h2>
       </div>
       <div class="modal-header-actions">
+        <button type="button" class="modal-flame-btn" data-modal-action="goto-hybridhtv">
+          🔥 HYBRID-HTV 3D
+        </button>
         <button type="button" class="modal-violet-btn" data-modal-action="goto-allinone">
-          ⚡ TRINITY-X1 3D 통합 컨셉
+          ⚡ TRINITY-X1 3D
         </button>
         <button type="button" class="modal-accent-btn" data-modal-action="goto-line">
-          3공정 라인 연계
+          3공정 라인
         </button>
         <button type="button" class="modal-close-btn" data-modal-action="close" aria-label="닫기">✕</button>
       </div>
@@ -266,8 +283,7 @@ export function buildComparisonModalHTML(comparisonData = EQUIPMENT_COMPARISON_T
 }
 
 /**
- * Builds the interactive "3공정 통합 심층 검토 — Engineering Feasibility Studio" modal.
- * Live sliders/toggles sync 2-way with simState.allinone via UIManager.syncIntegrationStudioModal().
+ * 2) Builds the interactive "3공정 통합 심층 검토 — Engineering Feasibility Studio" modal.
  */
 export function buildIntegrationModalHTML({
   aio = {},
@@ -286,7 +302,6 @@ export function buildIntegrationModalHTML({
   const tier = aio.verdictTier || 'conditional';
 
   const simulatorTabHtml = `
-    <!-- Interactive Parameter Control Deck (Synced 2-way with 3D TRINITY-X1) -->
     <section class="studio-ctrl-deck" aria-label="통합 설비 실시간 파라미터 조정">
       <div class="studio-ctrl-top">
         <div class="studio-arch-switch" role="group" aria-label="통합 아키텍처 선택">
@@ -389,7 +404,6 @@ export function buildIntegrationModalHTML({
       </div>
     </section>
 
-    <!-- Live Verdict Hero Banner -->
     <section class="studio-verdict-banner tier-${escapeHtml(tier)}" id="st-verdict-banner">
       <div class="svb-score-box">
         <span class="svb-score-label">FEASIBILITY SCORE</span>
@@ -404,7 +418,6 @@ export function buildIntegrationModalHTML({
       </div>
     </section>
 
-    <!-- Live 6-Gauge Telemetry Matrix -->
     <section class="studio-gauges-grid">
       <div class="sg-card">
         <div class="sg-head">
@@ -479,7 +492,6 @@ export function buildIntegrationModalHTML({
       </div>
     </section>
 
-    <!-- 4 Physical Walls Compact Breakdown -->
     <section class="int-section">
       <div class="int-section-head">
         <h3>3공정 1대 통합의 4대 물리적 장벽 (First-Principles Physics)</h3>
@@ -658,11 +670,11 @@ export function buildIntegrationModalHTML({
         <h2>3공정 통합(All-in-One) 심층 타당성 검토 스튜디오</h2>
       </div>
       <div class="modal-header-actions">
-        <button type="button" class="modal-violet-btn" data-modal-action="goto-allinone">
-          ⚡ TRINITY-X1 3D 보기
+        <button type="button" class="modal-flame-btn" data-modal-action="goto-hybridhtv">
+          🔥 HYBRID-HTV 3D
         </button>
-        <button type="button" class="modal-accent-btn" data-modal-action="goto-line">
-          3공정 라인 보기
+        <button type="button" class="modal-violet-btn" data-modal-action="goto-allinone">
+          ⚡ TRINITY-X1 3D
         </button>
         <button type="button" class="modal-close-btn" data-modal-action="close" aria-label="닫기">✕</button>
       </div>
@@ -691,6 +703,377 @@ export function buildIntegrationModalHTML({
   `;
 }
 
+/**
+ * 3) Builds the Flagship "HYBRID-HTV 기획 · 5대 특허 · 3년 ROI" Modal (3 Tabs).
+ */
+export function buildHtvProposalModalHTML({
+  htv = {},
+  htvTab = 'architecture',
+  pillars = HTV_ARCHITECTURE_PILLARS,
+  patents = HTV_PATENT_CLAIMS,
+  roiModel = HTV_ROI_MODEL,
+} = {}) {
+  const nLines = Math.min(20, Math.max(1, Math.round(Number(htv.roiLineCount ?? 5))));
+  const roi = htv.roiMetrics || {
+    capexStandaloneKrwB: roiModel.standaloneCapexPerLineKrwB * nLines,
+    capexHtvKrwB: roiModel.htvCapexPerLineKrwB * nLines,
+    capexSavingKrwB: (roiModel.standaloneCapexPerLineKrwB - roiModel.htvCapexPerLineKrwB) * nLines,
+    annualSavingsKrwB: 7.5 * nLines,
+    threeYearNetSavingsKrwB: 28.0 * nLines,
+    paybackMonths: 18.4,
+    floorSavedM2: roiModel.floorSavedPerLineM2 * nLines,
+    annualScrapSavedChips: roiModel.annualScrapSavedChipsPerLine * nLines,
+    capexStandaloneUsdM: (roiModel.standaloneCapexPerLineKrwB * nLines) / 13.5,
+    capexHtvUsdM: (roiModel.htvCapexPerLineKrwB * nLines) / 13.5,
+    threeYearNetSavingsUsdM: (28.0 * nLines) / 13.5,
+  };
+
+  const archTabHtml = `
+    <div class="htv-hero-strip">
+      <div class="htv-hero-item">
+        <span>1:1 택타임 정합</span>
+        <strong class="val-cyan">32,000 UPH</strong>
+        <small>Dual-Lane HEXA AVI</small>
+      </div>
+      <div class="htv-hero-item">
+        <span>열·진동 절연 정밀도</span>
+        <strong class="val-good">0.65 μm</strong>
+        <small>40mm 단절 · -48.9dB</small>
+      </div>
+      <div class="htv-hero-item">
+        <span>Closed-Loop 차단</span>
+        <strong class="val-warn">4.2 초</strong>
+        <small>사고당 ~240칩 방어</small>
+      </div>
+      <div class="htv-hero-item">
+        <span>바이패스 직렬 OEE</span>
+        <strong class="val-good">93.8%</strong>
+        <small>12-Tray 스마트 버퍼</small>
+      </div>
+      <div class="htv-hero-item">
+        <span>클린룸 면적 절감</span>
+        <strong class="val-violet">-41.5%</strong>
+        <small>16.0 → 9.36 m²/라인</small>
+      </div>
+    </div>
+
+    <section class="int-section">
+      <div class="int-section-head">
+        <h3>HYBRID-HTV 4-Zone 핵심 메커니즘 아키텍처</h3>
+        <span class="int-section-sub">4.80m(W) × 2.25m(H) × 1.95m(D) · 512P Handler + 40mm 절연 에어락 + Dual-Lane 6-Side AVI</span>
+      </div>
+      <div class="htv-pillars-grid">
+        ${pillars
+          .map(
+            (p, idx) => `
+          <article class="htv-pillar-card pillar-c${idx + 1}">
+            <div class="htv-pillar-top">
+              <span class="htv-zone-badge">${escapeHtml(p.zone)}</span>
+              <span class="htv-pillar-metric">${escapeHtml(p.metric)}</span>
+            </div>
+            <h4>${escapeHtml(p.titleKo)}</h4>
+            <p>${escapeHtml(p.descKo)}</p>
+          </article>
+        `
+          )
+          .join('')}
+      </div>
+    </section>
+
+    <section class="int-section">
+      <div class="int-section-head">
+        <h3>Closed-Loop 소켓-AVI 실시간 역추적 &amp; 자동 마스킹 알고리즘 (4.2초 vs 기존 30~120분)</h3>
+        <span class="int-section-sub">3D 화면의 [⚡ 소켓 불량 주입] 버튼으로 오버헤드 텔레메트리 펄스와 자동 마스킹을 직접 체험할 수 있습니다</span>
+      </div>
+      <div class="cl-flow-grid">
+        <div class="cl-step">
+          <span class="cl-num">STEP 1</span>
+          <strong>512P 컨택 이상 발생</strong>
+          <p>Zone 1 특정 소켓(예: Site #142) 핀 휨 또는 푸셔 오염으로 솔더볼 눌림·코너 치핑 유발</p>
+        </div>
+        <div class="cl-arrow" aria-hidden="true">→</div>
+        <div class="cl-step">
+          <span class="cl-num">STEP 2</span>
+          <strong>인라인 6면 AI 3연속 검출</strong>
+          <p>Zone 4 Dual-Lane 6면 광학 + Edge GPU가 캐리어 ID↔Site # 매핑으로 동일 소켓 결함 판별</p>
+        </div>
+        <div class="cl-arrow" aria-hidden="true">→</div>
+        <div class="cl-step">
+          <span class="cl-num">STEP 3</span>
+          <strong>&lt;50ms HSMS 역추적 송신</strong>
+          <p>에어락 통과 시간 포함 총 4.2초 만에 핸들러 PLC로 해당 사이트 Disable 명령 전송</p>
+        </div>
+        <div class="cl-arrow" aria-hidden="true">→</div>
+        <div class="cl-step cl-step-win">
+          <span class="cl-num">STEP 4</span>
+          <strong>자동 마스킹 &amp; 240칩 방어</strong>
+          <p>나머지 511P 무정지 가동 유지 · 라인당 연 48,000칩(₩3.60억) 대형 스크랩 원천 방어</p>
+        </div>
+      </div>
+    </section>
+  `;
+
+  const patentsTabHtml = `
+    <div class="int-summary-banner">
+      <div class="int-summary-icon">🏛</div>
+      <p>
+        <strong>5대 핵심 특허 포트폴리오 전략:</strong> 단순 외형 결합이 아닌
+        <strong>① E-Fail 선행 배제, ② 40mm 물리 단절 + -70°C 제습 에어락, ③ 4.2초 Closed-Loop 소켓 역추적, ④ 12-Tray 스마트 바이패스, ⑤ 32k Dual-Lane 병렬 광학</strong>의
+        5개 독립·종속항 체인으로 경쟁사 회피 설계를 원천 차단합니다.
+      </p>
+    </div>
+
+    <div class="patents-list">
+      ${patents
+        .map(
+          (pat) => `
+        <article class="patent-card">
+          <div class="pat-head">
+            <span class="pat-id">${escapeHtml(pat.id)}</span>
+            <span class="pat-code">${escapeHtml(pat.code)}</span>
+            <span class="pat-cat">${escapeHtml(pat.category)}</span>
+            <span class="pat-impact">${escapeHtml(pat.valueImpact)}</span>
+          </div>
+          <h4 class="pat-title">${escapeHtml(pat.titleKo)}</h4>
+          <div class="pat-claim-box">
+            <span class="pat-claim-label">독립항 핵심 (Independent Claim)</span>
+            <p>${escapeHtml(pat.independentClaim)}</p>
+          </div>
+          <div class="pat-bottom-grid">
+            <div class="pat-dep-box">
+              <span class="pat-claim-label">종속항 방어 포인트 (Dependent Claims)</span>
+              <ul>
+                ${(pat.dependentClaims || []).map((d) => `<li><span>▸</span><span>${escapeHtml(d)}</span></li>`).join('')}
+              </ul>
+            </div>
+            <div class="pat-diff-box">
+              <span class="pat-claim-label">기존 기술 대비 차별성</span>
+              <p>${escapeHtml(pat.differentiation)}</p>
+            </div>
+          </div>
+        </article>
+      `
+        )
+        .join('')}
+    </div>
+  `;
+
+  const roiTabHtml = `
+    <section class="roi-ctrl-bar">
+      <div class="roi-ctrl-left">
+        <span class="roi-ctrl-title">양산 도입 라인 수 (Fab Scale)</span>
+        <strong class="roi-line-badge" id="htv-roi-line-val">${nLines}개 라인</strong>
+        <div class="roi-quick-pills" role="group" aria-label="빠른 라인 수 선택">
+          ${[1, 5, 10, 20]
+            .map(
+              (cnt) =>
+                `<button type="button" class="roi-q-btn ${nLines === cnt ? 'active' : ''}" data-htv-roi-lines="${cnt}">${cnt}라인</button>`
+            )
+            .join('')}
+        </div>
+      </div>
+      <div class="roi-slider-wrap">
+        <input
+          type="range"
+          class="studio-range range-cap"
+          id="htv-roi-slider"
+          min="1"
+          max="20"
+          step="1"
+          value="${nLines}"
+          aria-label="HYBRID-HTV 도입 라인 수"
+        />
+        <div class="studio-range-ticks"><span>1라인</span><span>5라인 (기준)</span><span>10라인</span><span>15라인</span><span>20라인 (메가팹)</span></div>
+      </div>
+    </section>
+
+    <section class="roi-kpi-grid">
+      <div class="roi-kpi-card roi-c-capex">
+        <span class="roi-k-label">초기 CapEx 절감 (Day-0)</span>
+        <strong class="roi-k-val val-good" id="htv-roi-capex-save">-${formatKrwB(roi.capexSavingKrwB)}</strong>
+        <small id="htv-roi-capex-sub">분리 ${formatKrwB(roi.capexStandaloneKrwB)} → HTV ${formatKrwB(roi.capexHtvKrwB)} (-17.2%)</small>
+      </div>
+      <div class="roi-kpi-card roi-c-annual">
+        <span class="roi-k-label">연간 반복 절감액 (OpEx+Yield)</span>
+        <strong class="roi-k-val val-cyan" id="htv-roi-annual">${formatKrwB(roi.annualSavingsKrwB)}/년</strong>
+        <small id="htv-roi-annual-usd">${formatUsdM((roi.annualSavingsKrwB || 0) / 13.5)}/yr · 라인당 ₩7.5억</small>
+      </div>
+      <div class="roi-kpi-card roi-c-net3y">
+        <span class="roi-k-label">3년 누적 순절감 (Net ROI)</span>
+        <strong class="roi-k-val val-good" id="htv-roi-net3y">${formatKrwB(roi.threeYearNetSavingsKrwB)}</strong>
+        <small id="htv-roi-net3y-usd">${formatUsdM(roi.threeYearNetSavingsUsdM)} (CapEx + 3년 반복 절감)</small>
+      </div>
+      <div class="roi-kpi-card roi-c-payback">
+        <span class="roi-k-label">증분 투자 회수 · 클린룸 · 칩 방어</span>
+        <strong class="roi-k-val val-violet" id="htv-roi-payback">${Number(roi.paybackMonths ?? 18.4).toFixed(1)}개월</strong>
+        <small id="htv-roi-physical">면적 -${Number(roi.floorSavedM2 ?? 33.2).toFixed(1)}m² · 연 ${formatInt(roi.annualScrapSavedChips)}칩 방어</small>
+      </div>
+    </section>
+
+    <section class="roi-compare-section">
+      <div class="roi-bars-card">
+        <h4>Standalone 분리 도입 vs HYBRID-HTV 2-in-1 투자비 비교 (<span id="htv-roi-bar-n">${nLines}</span>라인)</h4>
+        <div class="roi-bar-row">
+          <div class="roi-bar-head">
+            <span>Standalone (1×Handler + 1.5×AVI + OHT/버퍼)</span>
+            <strong id="htv-bar-std-txt">${formatKrwB(roi.capexStandaloneKrwB)} (${formatUsdM(roi.capexStandaloneUsdM)})</strong>
+          </div>
+          <div class="roi-track"><i style="width:100%; background:#64748b"></i></div>
+        </div>
+        <div class="roi-bar-row">
+          <div class="roi-bar-head">
+            <span>HYBRID-HTV 2-in-1 통합 설비 (CapEx -17.2%)</span>
+            <strong class="val-cyan" id="htv-bar-htv-txt">${formatKrwB(roi.capexHtvKrwB)} (${formatUsdM(roi.capexHtvUsdM)})</strong>
+          </div>
+          <div class="roi-track"><i style="width:82.8%; background:linear-gradient(90deg, #0ea5e9, #22d3ee)"></i></div>
+        </div>
+      </div>
+
+      <div class="modal-table-wrap">
+        <table class="eng-table roi-table">
+          <thead>
+            <tr>
+              <th>연간 절감 항목 (라인당 → <span id="htv-tbl-n">${nLines}</span>라인 합계)</th>
+              <th>라인당 절감</th>
+              <th>선택 라인 합계 (KRW)</th>
+              <th>선택 라인 합계 (USD)</th>
+              <th>공학 산출 근거</th>
+            </tr>
+          </thead>
+          <tbody>
+            <tr>
+              <td class="cell-cat">① Closed-Loop 소켓 자동 마스킹 수율 방어</td>
+              <td class="mono-cell">₩3.60억/년</td>
+              <td class="mono-cell val-good" id="htv-row-cl">${formatKrwB(roiModel.annualClosedLoopScrapSavePerLineKrwB * nLines)}</td>
+              <td class="mono-cell" id="htv-row-cl-usd">${formatUsdM((roiModel.annualClosedLoopScrapSavePerLineKrwB * nLines) / 13.5)}</td>
+              <td>연 48,000칩/라인 대량 스크랩 사전 차단 (4.2초 응답)</td>
+            </tr>
+            <tr>
+              <td class="cell-cat">② 중간 JEDEC 핸들링 치핑·스크래치 절감</td>
+              <td class="mono-cell">₩1.35억/년</td>
+              <td class="mono-cell val-good" id="htv-row-hd">${formatKrwB(roiModel.annualHandlingScrapSavePerLineKrwB * nLines)}</td>
+              <td class="mono-cell" id="htv-row-hd-usd">${formatUsdM((roiModel.annualHandlingScrapSavePerLineKrwB * nLines) / 13.5)}</td>
+              <td>FT→AVI 수동/OHT 재로딩 제거 (연 18,000칩/라인 방어)</td>
+            </tr>
+            <tr>
+              <td class="cell-cat">③ 클린룸 면적 (-41.5%) &amp; 공조/HVAC 절감</td>
+              <td class="mono-cell">₩1.66억/년</td>
+              <td class="mono-cell val-cyan" id="htv-row-cr">${formatKrwB(roiModel.annualCleanroomSpaceSavePerLineKrwB * nLines)}</td>
+              <td class="mono-cell" id="htv-row-cr-usd">${formatUsdM((roiModel.annualCleanroomSpaceSavePerLineKrwB * nLines) / 13.5)}</td>
+              <td>라인당 6.64m² 절감 (16.0m² → 9.36m²)</td>
+            </tr>
+            <tr>
+              <td class="cell-cat">④ 오퍼레이터 인력 &amp; OHT/버퍼 유지비 절감</td>
+              <td class="mono-cell">₩0.89억/년</td>
+              <td class="mono-cell val-cyan" id="htv-row-lb">${formatKrwB(roiModel.annualLaborOhtSavePerLineKrwB * nLines)}</td>
+              <td class="mono-cell" id="htv-row-lb-usd">${formatUsdM((roiModel.annualLaborOhtSavePerLineKrwB * nLines) / 13.5)}</td>
+              <td>통합 HMI 1인 다대 관리 및 OHT 반송 부하 감소</td>
+            </tr>
+          </tbody>
+        </table>
+      </div>
+    </section>
+  `;
+
+  return `
+    <div class="modal-header">
+      <div class="modal-title-group">
+        <span class="modal-kicker">HYBRID-HTV · FLAGSHIP 2-IN-1 ENGINEERING PROPOSAL, 5 PATENTS &amp; 3-YEAR ROI</span>
+        <h2>HYBRID-HTV (Handler + 6-Side AVI) 기획 · 특허 · ROI 스튜디오</h2>
+      </div>
+      <div class="modal-header-actions">
+        <button type="button" class="modal-flame-btn" data-modal-action="goto-hybridhtv">
+          🔥 HYBRID-HTV 3D 시뮬레이터
+        </button>
+        <button type="button" class="modal-close-btn" data-modal-action="close" aria-label="닫기">✕</button>
+      </div>
+    </div>
+
+    <div class="modal-subtabs" role="tablist" aria-label="HYBRID-HTV 기획서 탭">
+      <button type="button" class="modal-tab-btn htv-tab-btn ${htvTab === 'architecture' ? 'active' : ''}" data-htv-tab="architecture" role="tab">
+        1. 4대 핵심 기구 &amp; Closed-Loop
+      </button>
+      <button type="button" class="modal-tab-btn htv-tab-btn ${htvTab === 'patents' ? 'active' : ''}" data-htv-tab="patents" role="tab">
+        2. 5대 특허 출원 포인트 (P1–P5)
+      </button>
+      <button type="button" class="modal-tab-btn htv-tab-btn ${htvTab === 'roi' ? 'active' : ''}" data-htv-tab="roi" role="tab">
+        3. CapEx · 3년 ROI 시뮬레이터 (1~20라인)
+      </button>
+    </div>
+
+    <div class="modal-body">
+      ${htvTab === 'patents' ? patentsTabHtml : htvTab === 'roi' ? roiTabHtml : archTabHtml}
+    </div>
+
+    <div class="modal-footer">
+      <span>상세 기획서 문서: <code>docs/hybrid-htv-proposal-and-patents.md</code> · 환율 기준 ₩13.5억 = $1.0M</span>
+      <span>ESC 또는 바깥 영역 클릭으로 닫기</span>
+    </div>
+  `;
+}
+
+/**
+ * Updates the HYBRID-HTV ROI tab IN-PLACE while dragging the 1..20 line slider (zero DOM teardown).
+ */
+export function updateHtvRoiModalInPlace(dialogEl, htv, roiModel = HTV_ROI_MODEL) {
+  if (!dialogEl || !htv) return;
+  const nLines = Math.min(20, Math.max(1, Math.round(Number(htv.roiLineCount ?? 5))));
+  const roi = htv.roiMetrics;
+  if (!roi) return;
+
+  const slider = dialogEl.querySelector('#htv-roi-slider');
+  if (slider && document.activeElement !== slider) slider.value = String(nLines);
+
+  dialogEl.querySelectorAll('[data-htv-roi-lines]').forEach((btn) => {
+    btn.classList.toggle('active', Number(btn.dataset.htvRoiLines) === nLines);
+  });
+
+  const setText = (sel, txt) => {
+    const el = dialogEl.querySelector(sel);
+    if (el) el.textContent = txt;
+  };
+
+  setText('#htv-roi-line-val', `${nLines}개 라인`);
+  setText('#htv-roi-bar-n', String(nLines));
+  setText('#htv-tbl-n', String(nLines));
+  setText('#htv-roi-capex-save', `-${formatKrwB(roi.capexSavingKrwB)}`);
+  setText(
+    '#htv-roi-capex-sub',
+    `분리 ${formatKrwB(roi.capexStandaloneKrwB)} → HTV ${formatKrwB(roi.capexHtvKrwB)} (-17.2%)`
+  );
+  setText('#htv-roi-annual', `${formatKrwB(roi.annualSavingsKrwB)}/년`);
+  setText('#htv-roi-annual-usd', `${formatUsdM((roi.annualSavingsKrwB || 0) / 13.5)}/yr · 라인당 ₩7.5억`);
+  setText('#htv-roi-net3y', formatKrwB(roi.threeYearNetSavingsKrwB));
+  setText('#htv-roi-net3y-usd', `${formatUsdM(roi.threeYearNetSavingsUsdM)} (CapEx + 3년 반복 절감)`);
+  setText('#htv-roi-payback', `${Number(roi.paybackMonths ?? 18.4).toFixed(1)}개월`);
+  setText(
+    '#htv-roi-physical',
+    `면적 -${Number(roi.floorSavedM2 ?? 0).toFixed(1)}m² · 연 ${formatInt(roi.annualScrapSavedChips)}칩 방어`
+  );
+  setText(
+    '#htv-bar-std-txt',
+    `${formatKrwB(roi.capexStandaloneKrwB)} (${formatUsdM(roi.capexStandaloneUsdM)})`
+  );
+  setText(
+    '#htv-bar-htv-txt',
+    `${formatKrwB(roi.capexHtvKrwB)} (${formatUsdM(roi.capexHtvUsdM)})`
+  );
+
+  const cl = roiModel.annualClosedLoopScrapSavePerLineKrwB * nLines;
+  const hd = roiModel.annualHandlingScrapSavePerLineKrwB * nLines;
+  const cr = roiModel.annualCleanroomSpaceSavePerLineKrwB * nLines;
+  const lb = roiModel.annualLaborOhtSavePerLineKrwB * nLines;
+
+  setText('#htv-row-cl', formatKrwB(cl));
+  setText('#htv-row-cl-usd', formatUsdM(cl / 13.5));
+  setText('#htv-row-hd', formatKrwB(hd));
+  setText('#htv-row-hd-usd', formatUsdM(hd / 13.5));
+  setText('#htv-row-cr', formatKrwB(cr));
+  setText('#htv-row-cr-usd', formatUsdM(cr / 13.5));
+  setText('#htv-row-lb', formatKrwB(lb));
+  setText('#htv-row-lb-usd', formatUsdM(lb / 13.5));
+}
+
 export function getBenchmarkScenario(index) {
   return BENCHMARK_SCENARIOS[index] || null;
 }
@@ -710,12 +1093,10 @@ export function updateIntegrationStudioInPlace(dialogEl, aio) {
   const tier = aio.verdictTier || 'conditional';
   const driftPass = aio.opticalDriftPass !== false;
 
-  // Architecture buttons
   dialogEl.querySelectorAll('[data-studio-arch]').forEach((btn) => {
     btn.classList.toggle('active', btn.dataset.studioArch === mode);
   });
 
-  // Preset buttons
   dialogEl.querySelectorAll('[data-studio-preset]').forEach((btn) => {
     const p = ALLINONE_BURNIN_PRESETS.find((x) => x.id === btn.dataset.studioPreset);
     btn.classList.toggle(
@@ -724,7 +1105,6 @@ export function updateIntegrationStudioInPlace(dialogEl, aio) {
     );
   });
 
-  // Sliders (do not overwrite actively dragged slider)
   const sMin = dialogEl.querySelector('#st-slider-bimin');
   if (sMin && document.activeElement !== sMin) sMin.value = String(biMin);
   const vMin = dialogEl.querySelector('#st-val-bimin');
@@ -735,7 +1115,6 @@ export function updateIntegrationStudioInPlace(dialogEl, aio) {
   const vCap = dialogEl.querySelector('#st-val-bicap');
   if (vCap) vCap.textContent = `${formatInt(biCap)} DUT`;
 
-  // Toggles
   const btnAir = dialogEl.querySelector('#st-btn-airlock');
   if (btnAir) {
     btnAir.classList.toggle('active', useAirlock);
@@ -757,11 +1136,8 @@ export function updateIntegrationStudioInPlace(dialogEl, aio) {
       : 'OFF · BIB↔TestTray↔JEDEC 3회 변환';
   }
 
-  // Verdict Hero Banner
   const banner = dialogEl.querySelector('#st-verdict-banner');
-  if (banner) {
-    banner.className = `studio-verdict-banner tier-${tier}`;
-  }
+  if (banner) banner.className = `studio-verdict-banner tier-${tier}`;
   const scoreEl = dialogEl.querySelector('#st-score-num');
   if (scoreEl) scoreEl.textContent = String(Math.round(aio.feasibilityScore ?? 0));
   const vText = dialogEl.querySelector('#st-verdict-text');
@@ -778,7 +1154,6 @@ export function updateIntegrationStudioInPlace(dialogEl, aio) {
   const vReason = dialogEl.querySelector('#st-verdict-reason');
   if (vReason) vReason.textContent = aio.verdictReason || '';
 
-  // Gauge 1: System UPH
   const bnMap = { burnin: '병목: ① Burn-In', avi: '병목: ③ 6면 AVI', handler: '병목: ② Handler' };
   const bnTag = dialogEl.querySelector('#st-bottleneck-tag');
   if (bnTag) bnTag.textContent = bnMap[aio.bottleneck] || '병목 분석';
@@ -795,7 +1170,6 @@ export function updateIntegrationStudioInPlace(dialogEl, aio) {
     uphSub.textContent = `${biTxt} / FT 32k / AVI 22k`;
   }
 
-  // Gauge 2: OEE
   const oee = Number(aio.systemOeePct ?? 0);
   const oeeEl = dialogEl.querySelector('#st-oee-val');
   if (oeeEl) {
@@ -808,7 +1182,6 @@ export function updateIntegrationStudioInPlace(dialogEl, aio) {
     barOee.style.background = oee >= 75 ? '#22c55e' : oee >= 45 ? '#f59e0b' : '#ef4444';
   }
 
-  // Gauge 3: Idle %
   const hdIdle = Number(aio.handlerIdlePct ?? 0);
   const aviIdle = Number(aio.aviIdlePct ?? 0);
   const hdEl = dialogEl.querySelector('#st-idle-hd');
@@ -826,7 +1199,6 @@ export function updateIntegrationStudioInPlace(dialogEl, aio) {
     barAvi.style.background = aviIdle > 60 ? '#ef4444' : aviIdle > 25 ? '#f59e0b' : '#22c55e';
   }
 
-  // Gauge 4: Optical Drift
   const drift = Number(aio.opticalDriftUm ?? 0.8);
   const driftCard = dialogEl.querySelector('#st-card-drift');
   if (driftCard) driftCard.classList.toggle('is-fail-card', !driftPass);
@@ -847,7 +1219,6 @@ export function updateIntegrationStudioInPlace(dialogEl, aio) {
     barDrift.style.background = driftPass ? '#22c55e' : '#ef4444';
   }
 
-  // Gauge 5: CoT Index
   const cot = Math.round(Number(aio.cotIndex ?? 100));
   const cotVal = dialogEl.querySelector('#st-cot-val');
   if (cotVal) {
@@ -866,7 +1237,6 @@ export function updateIntegrationStudioInPlace(dialogEl, aio) {
     cotSub.textContent = `${diffTxt} · 외부 BI 환산 ${aio.externalBiChambersNeeded ?? 1}대`;
   }
 
-  // Gauge 6: Footprint & Carrier Swaps
   const fp = Number(aio.footprintM2 ?? 8.14);
   const fpSave = Number(aio.footprintSavingPct ?? 0);
   const swaps = Number(aio.carrierSwaps ?? 1);

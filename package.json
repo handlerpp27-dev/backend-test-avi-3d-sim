@@ -1,0 +1,18 @@
+{
+  "name": "backend-test-avi-3d-sim",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "description": "Semiconductor Backend Test & 6-Side AVI 3D Simulator (DI DM1600CH, DI DM1900N, Intekplus iPIS-SQ340HX & 3-Stage Line Flow)",
+  "scripts": {
+    "dev": "vite --port 5890 --open",
+    "build": "vite build",
+    "preview": "vite preview --port 5890"
+  },
+  "dependencies": {
+    "three": "^0.170.0"
+  },
+  "devDependencies": {
+    "vite": "^6.0.0"
+  }
+}
